@@ -2210,6 +2210,16 @@ class RazerViperV3ProSEWireless(RazerViperV3ProSEWired):
     USB_PID = 0x00DF
 
 
+class RazerViperV3ProDocked(RazerMouseDocked, RazerViperV3ProWireless):
+    """
+    Class for the Razer Viper V3 Pro accessed via the Mouse Dock Pro.
+    """
+
+    WIRELESS_PID = RazerViperV3ProWireless.USB_PID
+    DEVICE_NAME = "Razer Viper V3 Pro (Docked)"
+    METHODS = RazerViperV3ProWired.METHODS
+
+
 class RazerDeathAdderV3HyperSpeedWired(__RazerDevice):
     """
     Class for the Razer DeathAdder V3 HyperSpeed (Wired)
