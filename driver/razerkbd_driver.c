@@ -29,6 +29,9 @@ MODULE_DESCRIPTION(DRIVER_DESC);
 MODULE_VERSION(DRIVER_VERSION);
 MODULE_LICENSE(DRIVER_LICENSE);
 
+module_param_cb(virtual_phys, &razer_virtual_phys_ops, NULL, 0444);
+MODULE_PARM_DESC(virtual_phys, "Phys prefix of the virtual devices this driver takes");
+
 // These are evdev key codes, not HID key codes.
 // Lower macro key codes are intended for the actual macro keys
 // Higher macro key codes are inteded for Chroma functions
@@ -342,9 +345,9 @@ static bool is_blade_laptop(struct razer_kbd_device *device)
 /**
  * Get request/response indices and timing parameters for the device
  */
-static void razer_get_report_params(struct usb_device *usb_dev, uint *report_index, uint *response_index, ulong *wait)
+static void razer_get_report_params(struct hid_device *hdev, uint *report_index, uint *response_index, ulong *wait)
 {
-    switch (usb_dev->descriptor.idProduct) {
+    switch (hdev->product) {
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V2_TENKEYLESS:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V2:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V2_ANALOG:
@@ -419,11 +422,10 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
  */
 static int razer_get_report(struct hid_device *hdev, struct razer_report *request, struct razer_report *response)
 {
-    struct usb_device *usb_dev = hid_to_usb_dev(hdev);
     uint report_index, response_index;
     ulong wait;
 
-    razer_get_report_params(usb_dev, &report_index, &response_index, &wait);
+    razer_get_report_params(hdev, &report_index, &response_index, &wait);
 
     return razer_get_usb_response(hdev, report_index, request, response_index, response, wait);
 }
@@ -433,14 +435,13 @@ static int razer_get_report(struct hid_device *hdev, struct razer_report *reques
  */
 static int __must_check razer_send_payload_no_response(struct razer_kbd_device *device, struct razer_report *request)
 {
-    struct usb_device *usb_dev = hid_to_usb_dev(device->hdev);
     uint report_index, response_index;
     ulong wait;
 
     /* Except the caller to have set the transaction_id */
     WARN_ON(request->transaction_id.id == 0x00);
 
-    razer_get_report_params(usb_dev, &report_index, &response_index, &wait);
+    razer_get_report_params(device->hdev, &report_index, &response_index, &wait);
 
     return razer_send_control_msg(device->hdev, request, sizeof(*request), report_index, wait);
 }
@@ -460,6 +461,12 @@ static int __must_check razer_send_payload(struct razer_kbd_device *device, stru
         err = razer_get_report(device->hdev, request, response);
         mutex_unlock(&device->lock);
         if (err) {
+            /*
+             * A virtual device's program has already tried what it could,
+             * and the response holds nothing from the device
+             */
+            if (!hid_is_usb(device->hdev))
+                return err;
             print_erroneous_report(device->hdev, response, "Invalid Report Length");
             goto retry;
         }
@@ -5551,16 +5558,24 @@ static int razer_kbd_input_mapping(struct hid_device *hdev, struct hid_input *hi
 
 static void razer_kbd_init(struct razer_kbd_device *dev, struct hid_device *hdev)
 {
-    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
-    struct usb_device *usb_dev = hid_to_usb_dev(hdev);
-
     // Initialise mutex
     mutex_init(&dev->lock);
     // Setup values
     dev->hdev = hdev;
-    dev->usb_vid = usb_dev->descriptor.idVendor;
-    dev->usb_pid = usb_dev->descriptor.idProduct;
-    dev->usb_interface_protocol = intf->cur_altsetting->desc.bInterfaceProtocol;
+
+    if (hid_is_usb(hdev)) {
+        struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
+        struct usb_device *usb_dev = hid_to_usb_dev(hdev);
+
+        dev->usb_vid = usb_dev->descriptor.idVendor;
+        dev->usb_pid = usb_dev->descriptor.idProduct;
+        dev->usb_interface_protocol = intf->cur_altsetting->desc.bInterfaceProtocol;
+    } else {
+        // A virtual device stands for the control interface, which gets the attributes
+        dev->usb_vid = hdev->vendor;
+        dev->usb_pid = hdev->product;
+        dev->usb_interface_protocol = USB_INTERFACE_PROTOCOL_MOUSE;
+    }
 }
 
 /**
@@ -5568,17 +5583,15 @@ static void razer_kbd_init(struct razer_kbd_device *dev, struct hid_device *hdev
  */
 static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *id)
 {
-    struct usb_interface *intf;
-    struct usb_device *usb_dev;
+    struct usb_device *usb_dev = NULL;
     struct razer_kbd_device *dev = NULL;
     struct razer_kbd_usb_device_data *usb_dev_data = NULL;
     int err;
 
-    if (!hid_is_usb(hdev))
+    if (!razer_can_bind(hdev))
         return -ENODEV;
-
-    intf = to_usb_interface(hdev->dev.parent);
-    usb_dev = hid_to_usb_dev(hdev);
+    if (hid_is_usb(hdev))
+        usb_dev = hid_to_usb_dev(hdev);
 
     dev = kzalloc_obj(*dev);
     if(dev == NULL) {
@@ -5587,22 +5600,25 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
     }
 
     // Allocate data in context to the usb device if not already done.
-    usb_dev_data = dev_get_drvdata(&usb_dev->dev);
-    if (!usb_dev_data) {
-        usb_dev_data = devm_kzalloc(&usb_dev->dev, sizeof(struct razer_kbd_usb_device_data), GFP_KERNEL);
+    // A virtual device has no key events and needs none.
+    if (usb_dev) {
+        usb_dev_data = dev_get_drvdata(&usb_dev->dev);
         if (!usb_dev_data) {
-            err = -ENOMEM;
-            goto exit_free;
-        }
+            usb_dev_data = devm_kzalloc(&usb_dev->dev, sizeof(struct razer_kbd_usb_device_data), GFP_KERNEL);
+            if (!usb_dev_data) {
+                err = -ENOMEM;
+                goto exit_free;
+            }
 
-        dev_set_drvdata(&usb_dev->dev, usb_dev_data);
+            dev_set_drvdata(&usb_dev->dev, usb_dev_data);
+        }
     }
 
     // Init data
     razer_kbd_init(dev, hdev);
 
     // Other interfaces are actual key-emitting devices
-    if(intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE) {
+    if(dev->usb_interface_protocol == USB_INTERFACE_PROTOCOL_MOUSE) {
         // If the currently bound device is the control (mouse) interface
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_version);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_firmware_version);                      // Get the firmware version
@@ -5613,7 +5629,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_mode);                           // Get device mode
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_kbd_layout);                            // Gets the physical layout
 
-        switch(usb_dev->descriptor.idProduct) {
+        switch(dev->usb_pid) {
 
         case USB_DEVICE_ID_RAZER_NOSTROMO:
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_profile_led_red);               // Profile/Macro LED Red
@@ -6119,12 +6135,13 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
         // Set device to regular mode, not driver mode
         // When the daemon discovers the device it will instruct it to enter driver mode
         // Tartarus Pro resets when it receives this command
-        if (usb_dev->descriptor.idProduct != USB_DEVICE_ID_RAZER_TARTARUS_PRO) {
+        // A virtual device's program puts its device in the mode it needs
+        if (dev->usb_pid != USB_DEVICE_ID_RAZER_TARTARUS_PRO && usb_dev) {
             err = razer_set_device_mode(dev, 0x00, 0x00);
             if (err)
                 goto exit_free;
         }
-    } else if(intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_KEYBOARD) {
+    } else if(dev->usb_interface_protocol == USB_INTERFACE_PROTOCOL_KEYBOARD) {
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_super);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_tab);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_f4);
@@ -6146,7 +6163,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
     }
 
     // Leave autosuspend on for laptops
-    if (!is_blade_laptop(dev)) {
+    if (usb_dev && !is_blade_laptop(dev)) {
         usb_disable_autosuspend(usb_dev);
     }
 
@@ -6165,13 +6182,11 @@ exit_free:
 static void razer_kbd_disconnect(struct hid_device *hdev)
 {
     struct razer_kbd_device *dev;
-    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
-    struct usb_device *usb_dev = interface_to_usbdev(intf);
 
     dev = hid_get_drvdata(hdev);
 
     // Other interfaces are actual key-emitting devices
-    if(intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE) {
+    if(dev->usb_interface_protocol == USB_INTERFACE_PROTOCOL_MOUSE) {
         // If the currently bound device is the control (mouse) interface
         device_remove_file(&hdev->dev, &dev_attr_version);
         device_remove_file(&hdev->dev, &dev_attr_firmware_version);                      // Get the firmware version
@@ -6182,7 +6197,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
         device_remove_file(&hdev->dev, &dev_attr_device_mode);                           // Get device mode
         device_remove_file(&hdev->dev, &dev_attr_kbd_layout);                            // Gets the physical layout
 
-        switch(usb_dev->descriptor.idProduct) {
+        switch(dev->usb_pid) {
 
         case USB_DEVICE_ID_RAZER_NOSTROMO:
             device_remove_file(&hdev->dev, &dev_attr_profile_led_red);               // Profile/Macro LED Red
@@ -6684,7 +6699,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
             device_remove_file(&hdev->dev, &dev_attr_macro_led_effect);              // Change macro LED effect (static, flashing)
             break;
         }
-    } else if(intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_KEYBOARD) {
+    } else if(dev->usb_interface_protocol == USB_INTERFACE_PROTOCOL_KEYBOARD) {
         device_remove_file(&hdev->dev, &dev_attr_key_super);
         device_remove_file(&hdev->dev, &dev_attr_key_alt_tab);
         device_remove_file(&hdev->dev, &dev_attr_key_alt_f4);
@@ -6848,6 +6863,8 @@ static const struct hid_device_id razer_devices[] = {
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2024) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2025) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLADE_18_2026) },
+    // Virtual devices, limited to the products above by razer_can_bind()
+    { HID_DEVICE(BUS_VIRTUAL,HID_GROUP_ANY,USB_VENDOR_ID_RAZER,HID_ANY_ID) },
     { 0 }
 };
 
