@@ -3447,6 +3447,19 @@ static bool razer_pid_is_naga(unsigned short pid)
     }
 }
 
+static bool razer_pid_is_basilisk_v3_pro_35k(unsigned short pid)
+{
+    switch (pid) {
+    case USB_DEVICE_ID_RAZER_BASILISK_V3_PRO_35K_WIRED:
+    case USB_DEVICE_ID_RAZER_BASILISK_V3_PRO_35K_WIRELESS:
+    case USB_DEVICE_ID_RAZER_BASILISK_V3_PRO_35K_PHANTOM_GREEN_EDITION_WIRED:
+    case USB_DEVICE_ID_RAZER_BASILISK_V3_PRO_35K_PHANTOM_GREEN_EDITION_WIRELESS:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static ssize_t razer_attr_read_paired_pid(struct device *dev, struct device_attribute *attr, char *buf)
 {
     struct razer_accessory_device *device = dev_get_drvdata(dev);
@@ -3525,7 +3538,16 @@ static ssize_t razer_attr_read_mouse_matrix_brightness(struct device *dev, struc
     struct razer_report response = {0};
     int err;
 
-    request = razer_chroma_extended_matrix_get_brightness(VARSTORE, ZERO_LED);
+    /*
+     * The 35K firmware rejects the matrix-wide brightness GET but answers
+     * per-LED GETs. The ZERO_LED SET drives every LED, so the scroll wheel
+     * value reflects it.
+     */
+    if (razer_pid_is_basilisk_v3_pro_35k(razer_dock_pro_paired_pid(device)))
+        request = razer_chroma_extended_matrix_get_brightness(VARSTORE, SCROLL_WHEEL_LED);
+    else
+        request = razer_chroma_extended_matrix_get_brightness(VARSTORE, ZERO_LED);
+
     err = razer_dock_send_mouse_payload(device, &request, &response);
     if (err)
         return err;
