@@ -49,6 +49,7 @@ declare -A files_metadata=(
     ["is_mug_present"]="r;0"
     ["kbd_layout"]="r;01"
     ["key_alt_f4"]="rw;0x00"
+    ["key_copilot"]="rw;0x00"
     ["key_alt_tab"]="rw;0x00"
     ["key_super"]="rw;0x00"
     ["left_led_brightness"]="rw;0"
