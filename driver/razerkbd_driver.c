@@ -460,6 +460,9 @@ static int __must_check razer_send_payload(struct razer_kbd_device *device, stru
         err = razer_get_report(device->hdev, request, response);
         mutex_unlock(&device->lock);
         if (err) {
+            /* A device that is gone fails every try, and saying so each time fills the log */
+            if (err == -ENODEV)
+                return err;
             print_erroneous_report(device->hdev, response, "Invalid Report Length");
             goto retry;
         }
