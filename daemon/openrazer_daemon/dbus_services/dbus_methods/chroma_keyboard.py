@@ -3,6 +3,7 @@
 """
 BlackWidow Chroma Effects
 """
+import json
 import os
 from openrazer_daemon.dbus_services import endpoint
 
@@ -66,6 +67,60 @@ def get_game_mode(self):
         return driver_file.read().strip() == '1'
 
 
+#: Order of the game mode key toggles: driver file name per key
+GAME_MODE_KEY_FILES = ('key_super', 'key_copilot', 'key_alt_tab', 'key_alt_f4')
+
+
+def _game_mode_keys_path():
+    config_home = os.environ.get('XDG_CONFIG_HOME', os.path.join(os.path.expanduser('~'), '.config'))
+    return os.path.join(config_home, 'openrazer', 'game_mode_keys.json')
+
+
+def _get_game_mode_key_selection(self):
+    """Which keys game mode blocks: [super, copilot, alt+tab, alt+f4]. Default: all."""
+    try:
+        with open(_game_mode_keys_path()) as f:
+            selection = json.load(f).get(str(self.storage_name))
+        if isinstance(selection, list) and len(selection) == len(GAME_MODE_KEY_FILES):
+            return [bool(v) for v in selection]
+    except (OSError, ValueError):
+        pass
+    return [True] * len(GAME_MODE_KEY_FILES)
+
+
+def _save_game_mode_key_selection(self, selection):
+    path = _game_mode_keys_path()
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    data[str(self.storage_name)] = [bool(v) for v in selection]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.tmp', 'w') as f:
+        json.dump(data, f)
+    os.replace(path + '.tmp', path)
+
+
+def _apply_game_mode_keys(self, enable):
+    """
+    Write the key blocking state to every interface that has the files.
+
+    Checks the usual MOUSE PROTOCOL interface first, then additional interfaces
+    such as the KEYBOARD PROTOCOL. Some keyboards such as BlackWidow V4 provide
+    additional interfaces without these files, so check each one.
+    """
+    selection = _get_game_mode_key_selection(self)
+    interfaces = [os.path.dirname(self.get_driver_path('key_super'))] + list(self.additional_interfaces)
+
+    for interface in interfaces:
+        for blocked, name in zip(selection, GAME_MODE_KEY_FILES):
+            path = os.path.join(interface, name)
+            if os.path.exists(path):
+                with open(path, 'wb') as f:
+                    f.write(b'\x01' if (enable and blocked) else b'\x00')
+
+
 @endpoint('razer.device.led.gamemode', 'setGameMode', in_sig='b')
 def set_game_mode(self, enable):
     """
@@ -78,46 +133,46 @@ def set_game_mode(self, enable):
 
     driver_path = self.get_driver_path('game_led_state')
 
-    # Checks the usual MOUSE PROTOCOL Interface first
-    # before checking additional interfaces such as
-    # the KEYBOARD PROTOCOL.
-    super_file = self.get_driver_path('key_super')
-    alt_tab = self.get_driver_path('key_alt_tab')
-    alt_f4 = self.get_driver_path('key_alt_f4')
-
-    if os.path.exists(super_file):
-        if enable:
-            open(super_file, 'wb').write(b'\x01')
-            open(alt_tab, 'wb').write(b'\x01')
-            open(alt_f4, 'wb').write(b'\x01')
-        else:
-            open(super_file, 'wb').write(b'\x00')
-            open(alt_tab, 'wb').write(b'\x00')
-            open(alt_f4, 'wb').write(b'\x00')
-    else:
-        for kb_int in self.additional_interfaces:
-            super_file = os.path.join(kb_int, 'key_super')
-            alt_tab = os.path.join(kb_int, 'key_alt_tab')
-            alt_f4 = os.path.join(kb_int, 'key_alt_f4')
-
-            # Some keyboards such as BlackWidow V4 provide additional interfaces
-            # without key_super, key_alt_tab and key_alt_f4 files. We have to go
-            # through all interfaces and check if these files are actually available
-            if os.path.exists(super_file):
-                if enable:
-                    open(super_file, 'wb').write(b'\x01')
-                    open(alt_tab, 'wb').write(b'\x01')
-                    open(alt_f4, 'wb').write(b'\x01')
-                else:
-                    open(super_file, 'wb').write(b'\x00')
-                    open(alt_tab, 'wb').write(b'\x00')
-                    open(alt_f4, 'wb').write(b'\x00')
+    _apply_game_mode_keys(self, enable)
 
     with open(driver_path, 'w') as driver_file:
         if enable:
             driver_file.write('1')
         else:
             driver_file.write('0')
+
+
+@endpoint('razer.device.misc.gamemodekeys', 'getGameModeKeys', out_sig='ab')
+def get_game_mode_keys(self):
+    """
+    Get which keys game mode blocks
+
+    :return: [Windows/Super key, Copilot key, Alt+Tab, Alt+F4]
+    :rtype: list of bool
+    """
+    self.logger.debug("DBus call get_game_mode_keys")
+
+    return _get_game_mode_key_selection(self)
+
+
+@endpoint('razer.device.misc.gamemodekeys', 'setGameModeKeys', in_sig='bbbb')
+def set_game_mode_keys(self, block_super, block_copilot, block_alt_tab, block_alt_f4):
+    """
+    Choose which keys game mode blocks. Applied immediately if game mode is on.
+
+    :param block_super: Block the Windows/Super key
+    :param block_copilot: Block the Copilot key
+    :param block_alt_tab: Block Alt+Tab
+    :param block_alt_f4: Block Alt+F4
+    """
+    self.logger.debug("DBus call set_game_mode_keys")
+
+    _save_game_mode_key_selection(self, [block_super, block_copilot, block_alt_tab, block_alt_f4])
+
+    driver_path = self.get_driver_path('game_led_state')
+    with open(driver_path, 'r') as driver_file:
+        enabled = driver_file.read().strip() == '1'
+    _apply_game_mode_keys(self, enabled)
 
 
 @endpoint('razer.device.led.macromode', 'getMacroMode', out_sig='b')

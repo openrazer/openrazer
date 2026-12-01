@@ -5006,6 +5006,41 @@ static ssize_t razer_attr_read_key_alt_f4(struct device *dev, struct device_attr
 }
 
 /**
+ * Write device file "key_copilot"
+ *
+ * The Copilot key sends Left Meta + Left Shift + F23; blocking F23 stops it
+ * from triggering anything.
+ */
+static ssize_t razer_attr_write_key_copilot(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    struct razer_kbd_device *device = dev_get_drvdata(dev);
+
+    if (count < 1) {
+        dev_err(dev, "razerkbd: Failed to provide argument\n");
+        return -EINVAL;
+    }
+
+    device->block_keys[3] = buf[0];
+
+    return count;
+}
+
+/**
+ * Read device file "key_copilot"
+ */
+static ssize_t razer_attr_read_key_copilot(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_kbd_device *device = dev_get_drvdata(dev);
+
+    if (!device)
+        return -ENODEV;
+
+    buf[0] = device->block_keys[3];
+
+    return 1;
+}
+
+/**
  * Set up the device driver files
 
  *
@@ -5050,6 +5085,7 @@ static DEVICE_ATTR(matrix_custom_frame,     0220, NULL,                         
 static DEVICE_ATTR(key_super,               0660, razer_attr_read_key_super,                  razer_attr_write_key_super);
 static DEVICE_ATTR(key_alt_tab,             0660, razer_attr_read_key_alt_tab,                razer_attr_write_key_alt_tab);
 static DEVICE_ATTR(key_alt_f4,              0660, razer_attr_read_key_alt_f4,                 razer_attr_write_key_alt_f4);
+static DEVICE_ATTR(key_copilot,             0660, razer_attr_read_key_copilot,                razer_attr_write_key_copilot);
 
 static DEVICE_ATTR(charge_level,            0440, razer_attr_read_charge_level,               NULL);
 static DEVICE_ATTR(charge_status,           0440, razer_attr_read_charge_status,              NULL);
@@ -5092,6 +5128,10 @@ static int razer_event(struct hid_device *hdev, struct hid_field *field, struct 
     }
     // Block Alt-F4
     if(device->block_keys[2] && device->left_alt_on && usage->code == KEY_F4) {
+        return 1;
+    }
+    // Block Copilot key (Meta + Shift + F23)
+    if(device->block_keys[3] && usage->code == KEY_F23) {
         return 1;
     }
 
@@ -5748,6 +5788,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_super);                     // Super Key
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_tab);                   // Alt + Tab
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_f4);                    // Alt + F4
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_copilot);                   // Copilot Key
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_charge_level);                  // Charge level
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_charge_status);                 // Charge status
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
@@ -5774,6 +5815,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_super);                     // Super Key
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_tab);                   // Alt + Tab
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_f4);                    // Alt + F4
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_copilot);                   // Copilot Key
             fallthrough;
         case USB_DEVICE_ID_RAZER_ORNATA_CHROMA:
         case USB_DEVICE_ID_RAZER_ORNATA_V2:
@@ -6128,6 +6170,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_super);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_tab);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_alt_f4);
+        CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_key_copilot);
     }
 
     hid_set_drvdata(hdev, dev);
@@ -6317,6 +6360,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
             device_remove_file(&hdev->dev, &dev_attr_key_super);                     // Super Key
             device_remove_file(&hdev->dev, &dev_attr_key_alt_tab);                   // Alt + Tab
             device_remove_file(&hdev->dev, &dev_attr_key_alt_f4);                    // Alt + F4
+            device_remove_file(&hdev->dev, &dev_attr_key_copilot);                   // Copilot Key
             device_remove_file(&hdev->dev, &dev_attr_charge_level);                  // Charge level
             device_remove_file(&hdev->dev, &dev_attr_charge_status);                 // Charge status
             device_remove_file(&hdev->dev, &dev_attr_matrix_effect_wave);            // Wave effect
@@ -6343,6 +6387,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
             device_remove_file(&hdev->dev, &dev_attr_key_super);                     // Super Key
             device_remove_file(&hdev->dev, &dev_attr_key_alt_tab);                   // Alt + Tab
             device_remove_file(&hdev->dev, &dev_attr_key_alt_f4);                    // Alt + F4
+            device_remove_file(&hdev->dev, &dev_attr_key_copilot);                   // Copilot Key
             fallthrough;
         case USB_DEVICE_ID_RAZER_ORNATA_CHROMA:
         case USB_DEVICE_ID_RAZER_ORNATA_V2:
@@ -6688,6 +6733,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
         device_remove_file(&hdev->dev, &dev_attr_key_super);
         device_remove_file(&hdev->dev, &dev_attr_key_alt_tab);
         device_remove_file(&hdev->dev, &dev_attr_key_alt_f4);
+        device_remove_file(&hdev->dev, &dev_attr_key_copilot);
     }
 
     hid_hw_stop(hdev);

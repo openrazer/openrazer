@@ -249,6 +249,9 @@ class RazerDevice(DBusService):
         # Load additional DBus methods
         self.load_methods()
 
+        if 'set_game_mode_keys' in self.methods_internal:
+            self._restore_game_mode_keys()
+
         # load last DPI/poll rate state
         if self.persistence.has_section(self.storage_name):
             if 'set_dpi_xy' in self.METHODS or 'set_dpi_xy_byte' in self.METHODS:
@@ -1129,6 +1132,12 @@ class RazerDevice(DBusService):
                 available_functions[potential_function.__name__] = potential_function
 
         self.methods_internal.extend(self.METHODS)
+
+        # Choosing which keys game mode blocks works wherever the driver
+        # exposes the key blocking files (key_super, key_alt_tab, ...)
+        if 'set_game_mode' in self.METHODS and self._has_game_mode_key_files():
+            self.methods_internal.extend(['get_game_mode_keys', 'set_game_mode_keys'])
+
         for method_name in self.methods_internal:
             try:
                 new_function = available_functions[method_name]
@@ -1136,6 +1145,27 @@ class RazerDevice(DBusService):
                 self.add_dbus_method(new_function.interface, new_function.name, new_function, new_function.in_sig, new_function.out_sig, new_function.byte_arrays)
             except KeyError as e:
                 raise RuntimeError("Couldn't add method to DBus: " + str(e)) from None
+
+    def _has_game_mode_key_files(self):
+        """
+        Whether the driver exposes the game mode key blocking files on the
+        main or an additional interface
+        """
+        interfaces = [self._device_path] + list(self.additional_interfaces)
+        return any(os.path.exists(os.path.join(interface, 'key_super')) for interface in interfaces)
+
+    def _restore_game_mode_keys(self):
+        """
+        The driver forgets which keys to block when it is reloaded (e.g. after
+        a reboot) while the keyboard keeps its game mode LED on, so re-apply
+        the blocking if game mode is on
+        """
+        from openrazer_daemon.dbus_services.dbus_methods.chroma_keyboard import get_game_mode, set_game_mode
+        try:
+            if get_game_mode(self):
+                set_game_mode(self, True)
+        except Exception as e:
+            self.logger.warning("Could not restore game mode key blocking: %s", e)
 
     def suspend_device(self):
         """
