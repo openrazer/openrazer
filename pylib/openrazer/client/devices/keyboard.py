@@ -201,3 +201,33 @@ class RazerKeyboard(__RazerDevice):
             self._dbus_interfaces['profile_led'].setBlueLED(enable)
         else:
             raise NotImplementedError()
+
+    @property
+    def game_mode_keys(self) -> dict[str, bool]:
+        """
+        Get which keys game mode blocks
+
+        :return: {"super": bool, "copilot": bool, "alt_tab": bool, "alt_f4": bool}
+        :rtype: dict
+        """
+        if self.has('game_mode_keys'):
+            values = [bool(v) for v in self._dbus_interfaces['game_mode_keys'].getGameModeKeys()]
+            return dict(zip(('super', 'copilot', 'alt_tab', 'alt_f4'), values))
+        else:
+            raise NotImplementedError()
+
+    @game_mode_keys.setter
+    def game_mode_keys(self, value: dict[str, bool]) -> None:
+        """
+        Choose which keys game mode blocks (missing keys keep their setting)
+
+        :param value: {"super": bool, "copilot": bool, "alt_tab": bool, "alt_f4": bool}
+        :type value: dict
+        """
+        if self.has('game_mode_keys'):
+            current = self.game_mode_keys
+            current.update({k: bool(v) for k, v in value.items() if k in current})
+            self._dbus_interfaces['game_mode_keys'].setGameModeKeys(
+                current['super'], current['copilot'], current['alt_tab'], current['alt_f4'])
+        else:
+            raise NotImplementedError()
