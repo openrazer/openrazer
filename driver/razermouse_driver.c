@@ -4364,7 +4364,7 @@ static ssize_t razer_attr_read_device_mode(struct device *dev, struct device_att
  * completed SET_REPORT transfer is the relevant success condition.
  */
 static int __must_check razer_send_naga2014_payload(struct razer_mouse_device *device,
-                                                     struct razer_report *request)
+        struct razer_report *request)
 {
     int err;
 
@@ -5227,11 +5227,11 @@ static ssize_t razer_attr_write_matrix_effect_breath_common(struct device *dev, 
  * Mono breathing uses a one-byte payload.
  */
 static ssize_t razer_attr_write_naga2014_classic_led_effect(struct device *dev,
-                                                             const char *buf,
-                                                             size_t count,
-                                                             unsigned char led_id,
-                                                             unsigned char led_effect,
-                                                             size_t expected_count)
+        const char *buf,
+        size_t count,
+        unsigned char led_id,
+        unsigned char led_effect,
+        size_t expected_count)
 {
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     struct razer_report request = {0};
@@ -5254,7 +5254,7 @@ static ssize_t razer_attr_write_naga2014_classic_led_effect(struct device *dev,
     /* The Naga 2014 is monochrome; only Static needs the RGB sysfs payload. */
     if (expected_count == 3 && led_effect == CLASSIC_EFFECT_STATIC) {
         request = razer_chroma_standard_set_led_rgb(
-            VARSTORE, led_id, (struct razer_rgb *)&buf[0]);
+                      VARSTORE, led_id, (struct razer_rgb *)&buf[0]);
         request.transaction_id.id = 0xFF;
         err = razer_send_naga2014_payload(device, &request);
         if (err)
@@ -5290,7 +5290,7 @@ static ssize_t razer_attr_write_scroll_matrix_effect_breath(struct device *dev, 
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, SCROLL_WHEEL_LED, CLASSIC_EFFECT_BREATHING, 1);
+                   dev, buf, count, SCROLL_WHEEL_LED, CLASSIC_EFFECT_BREATHING, 1);
     return razer_attr_write_matrix_effect_breath_common(dev, attr, buf, count, SCROLL_WHEEL_LED);
 }
 
@@ -5433,7 +5433,7 @@ static ssize_t razer_attr_write_scroll_matrix_effect_static(struct device *dev, 
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, SCROLL_WHEEL_LED, CLASSIC_EFFECT_STATIC, 3);
+                   dev, buf, count, SCROLL_WHEEL_LED, CLASSIC_EFFECT_STATIC, 3);
     return razer_attr_write_matrix_effect_static_common(dev, attr, buf, count, SCROLL_WHEEL_LED);
 }
 
@@ -5493,7 +5493,7 @@ static ssize_t razer_attr_write_scroll_matrix_effect_blinking(struct device *dev
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, SCROLL_WHEEL_LED, CLASSIC_EFFECT_BLINKING, 3);
+                   dev, buf, count, SCROLL_WHEEL_LED, CLASSIC_EFFECT_BLINKING, 3);
     return razer_attr_write_matrix_effect_blinking_common(dev, attr, buf, count, SCROLL_WHEEL_LED);
 }
 
@@ -5505,7 +5505,7 @@ static ssize_t razer_attr_write_logo_matrix_effect_blinking(struct device *dev, 
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, LOGO_LED, CLASSIC_EFFECT_BLINKING, 3);
+                   dev, buf, count, LOGO_LED, CLASSIC_EFFECT_BLINKING, 3);
     return razer_attr_write_matrix_effect_blinking_common(dev, attr, buf, count, LOGO_LED);
 }
 
@@ -5783,7 +5783,7 @@ static ssize_t razer_attr_write_logo_matrix_effect_breath(struct device *dev, st
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, LOGO_LED, CLASSIC_EFFECT_BREATHING, 1);
+                   dev, buf, count, LOGO_LED, CLASSIC_EFFECT_BREATHING, 1);
     return razer_attr_write_matrix_effect_breath_common(dev, attr, buf, count, LOGO_LED);
 }
 
@@ -5797,7 +5797,7 @@ static ssize_t razer_attr_write_logo_matrix_effect_static(struct device *dev, st
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, LOGO_LED, CLASSIC_EFFECT_STATIC, 3);
+                   dev, buf, count, LOGO_LED, CLASSIC_EFFECT_STATIC, 3);
     return razer_attr_write_matrix_effect_static_common(dev, attr, buf, count, LOGO_LED);
 }
 
@@ -5967,9 +5967,9 @@ static ssize_t razer_attr_write_backlight_matrix_effect_reactive(struct device *
  * Enables the blinking effect on the Naga 2014 backlight.
  */
 static ssize_t razer_attr_write_backlight_matrix_effect_blinking(struct device *dev,
-                                                                    struct device_attribute *attr,
-                                                                    const char *buf,
-                                                                    size_t count)
+        struct device_attribute *attr,
+        const char *buf,
+        size_t count)
 {
     struct razer_mouse_device *device = dev_get_drvdata(dev);
 
@@ -5977,7 +5977,7 @@ static ssize_t razer_attr_write_backlight_matrix_effect_blinking(struct device *
         return -EINVAL;
 
     return razer_attr_write_naga2014_classic_led_effect(
-        dev, buf, count, BACKLIGHT_LED, CLASSIC_EFFECT_BLINKING, 3);
+               dev, buf, count, BACKLIGHT_LED, CLASSIC_EFFECT_BLINKING, 3);
 }
 
 /**
@@ -5990,7 +5990,7 @@ static ssize_t razer_attr_write_backlight_matrix_effect_breath(struct device *de
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, BACKLIGHT_LED, CLASSIC_EFFECT_BREATHING, 1);
+                   dev, buf, count, BACKLIGHT_LED, CLASSIC_EFFECT_BREATHING, 1);
     return razer_attr_write_matrix_effect_breath_common(dev, attr, buf, count, BACKLIGHT_LED);
 }
 
@@ -6004,7 +6004,7 @@ static ssize_t razer_attr_write_backlight_matrix_effect_static(struct device *de
     struct razer_mouse_device *device = dev_get_drvdata(dev);
     if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
         return razer_attr_write_naga2014_classic_led_effect(
-            dev, buf, count, BACKLIGHT_LED, CLASSIC_EFFECT_STATIC, 3);
+                   dev, buf, count, BACKLIGHT_LED, CLASSIC_EFFECT_STATIC, 3);
     return razer_attr_write_matrix_effect_static_common(dev, attr, buf, count, BACKLIGHT_LED);
 }
 
