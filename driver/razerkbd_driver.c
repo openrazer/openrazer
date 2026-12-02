@@ -3026,6 +3026,34 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
     return count;
 }
 
+/*
+ * Blade 16 (2023) firmware v1.4 accepts static effect commands but ignores
+ * their RGB values. Render the solid color through its 6x16 custom matrix.
+ */
+static int razer_blade16_2023_set_static(struct razer_kbd_device *device, const struct razer_rgb *color)
+{
+    struct razer_rgb row_rgb[16];
+    struct razer_report request = {0};
+    struct razer_report response = {0};
+    unsigned int row, col;
+    int err;
+
+    for (col = 0; col < ARRAY_SIZE(row_rgb); col++)
+        row_rgb[col] = *color;
+
+    for (row = 0; row < 6; row++) {
+        request = razer_chroma_standard_matrix_set_custom_frame(row, 0, ARRAY_SIZE(row_rgb) - 1, (unsigned char *)row_rgb);
+        request.transaction_id.id = 0xFF;
+        err = razer_send_payload(device, &request, &response);
+        if (err)
+            return err;
+    }
+
+    request = razer_chroma_standard_matrix_effect_custom_frame(NOSTORE);
+    request.transaction_id.id = 0xFF;
+    return razer_send_payload(device, &request, &response);
+}
+
 /**
  * Write device file "matrix_effect_static"
  *
@@ -3039,6 +3067,16 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct 
     int err;
 
     switch (device->usb_pid) {
+    case USB_DEVICE_ID_RAZER_BLADE_16_2023:
+        if (count != 3) {
+            dev_warn(dev, "razerkbd: Static mode only accepts RGB (3byte)\n");
+            return -EINVAL;
+        }
+        err = razer_blade16_2023_set_static(device, (const struct razer_rgb *)buf);
+        if (err)
+            return err;
+        break;
+
     case USB_DEVICE_ID_RAZER_ORBWEAVER:
     case USB_DEVICE_ID_RAZER_DEATHSTALKER_ESSENTIAL:
     case USB_DEVICE_ID_RAZER_DEATHSTALKER_EXPERT:
@@ -3110,7 +3148,6 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct 
     case USB_DEVICE_ID_RAZER_BLADE_15_ADV_EARLY_2022:
     case USB_DEVICE_ID_RAZER_BLADE_14_2023:
     case USB_DEVICE_ID_RAZER_BLADE_15_2023:
-    case USB_DEVICE_ID_RAZER_BLADE_16_2023:
     case USB_DEVICE_ID_RAZER_BLADE_16_2026:
     case USB_DEVICE_ID_RAZER_BLADE_16_2025:
     case USB_DEVICE_ID_RAZER_BLADE_18_2023:
