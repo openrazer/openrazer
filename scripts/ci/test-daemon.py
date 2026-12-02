@@ -130,6 +130,17 @@ def test_sysfs_consistency(d):
     check_sysfs("hyperpolling_indicator_led", "hyperpolling_wireless_dongle_indicator_led_mode")
     check_sysfs("hyperpolling_multi_indicator_led_modes", "hyperpolling_wireless_dongle_multi_indicator_led_modes")
 
+    # Razer Naga 2014: verify classic effects and brightness on all zones.
+    if d._vid == 0x1532 and d._pid == 0x0040:
+        for prefix in ["logo", "scroll", "backlight"]:
+            check_sysfs(f"lighting_{prefix}_brightness", f"{prefix}_led_brightness")
+            for effect in ["static", "blinking", "none", "on"]:
+                check_sysfs(f"lighting_{prefix}_{effect}", f"{prefix}_matrix_effect_{effect}")
+            check_sysfs(
+                f"lighting_{prefix}_breath_mono",
+                f"{prefix}_matrix_effect_breath"
+            )
+
     for prefix in ["logo", "scroll", "left", "right", "charging", "fast_charging", "fully_charged"]:
         check_sysfs(f"lighting_{prefix}_brightness", f"{prefix}_led_brightness")
         check_sysfs(f"lighting_{prefix}_active", f"{prefix}_led_state")
