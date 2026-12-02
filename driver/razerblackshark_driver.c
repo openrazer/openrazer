@@ -976,10 +976,15 @@ static int razer_blackshark_init(struct razer_blackshark_device *dev, struct usb
 static int razer_blackshark_probe(struct hid_device *hdev, const struct hid_device_id *id)
 {
     int retval = 0;
-    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
+    struct usb_interface *intf;
     struct razer_blackshark_device *dev = NULL;
 
-    dev = kzalloc(sizeof(struct razer_blackshark_device), GFP_KERNEL);
+    if (!hid_is_usb(hdev))
+        return -ENODEV;
+
+    intf = to_usb_interface(hdev->dev.parent);
+
+    dev = kzalloc_obj(*dev);
     if (dev == NULL) {
         dev_err(&intf->dev, "out of memory\n");
         return -ENOMEM;
