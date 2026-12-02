@@ -160,6 +160,7 @@ class RazerDevice(object):
             'lighting_backlight': self._has_feature('razer.device.lighting.backlight'),
             'lighting_backlight_active': self._has_feature('razer.device.lighting.backlight', 'setBacklightActive'),
             'lighting_backlight_brightness': self._has_feature('razer.device.lighting.backlight', 'setBacklightBrightness'),
+            'lighting_backlight_blinking': self._has_feature('razer.device.lighting.backlight', 'setBacklightBlinking'),
             'lighting_backlight_spectrum': self._has_feature('razer.device.lighting.backlight', 'setBacklightSpectrum'),
             'lighting_backlight_static': self._has_feature('razer.device.lighting.backlight', 'setBacklightStatic'),
             'lighting_backlight_none': self._has_feature('razer.device.lighting.backlight', 'setBacklightNone'),

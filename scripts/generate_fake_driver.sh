@@ -4,6 +4,7 @@ declare -A files_metadata=(
     ["backlight_led_brightness"]="rw;0"
     ["backlight_led_state"]="rw;0"
     ["backlight_matrix_effect_breath"]="w;"
+    ["backlight_matrix_effect_blinking"]="w;"
     ["backlight_matrix_effect_none"]="w;"
     ["backlight_matrix_effect_on"]="w;"
     ["backlight_matrix_effect_reactive"]="w;"
