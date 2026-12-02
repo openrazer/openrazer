@@ -5630,6 +5630,16 @@ static int razer_raw_event(struct hid_device *hdev, struct hid_report *report, u
         return 0;
     }
 
+    // The BlackWidow V4 Low Profile (wired) volume roller reports the wheel
+    // axis inverted (rolling up sends -1), which hid-input then maps to
+    // volume down via ABS_VOLUME. Flip the wheel byte of the 8-byte mouse
+    // report (buttons, vendor, AC pan, wheel, X16, Y16) so up = louder.
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_HYPERSPEED_WIRED &&
+        device->usb_interface_protocol == USB_INTERFACE_PROTOCOL_MOUSE &&
+        size == 8 && data[3] != 0) {
+        data[3] = (u8)(-(s8)data[3]);
+    }
+
     switch (device->usb_pid) {
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V3:
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4:
