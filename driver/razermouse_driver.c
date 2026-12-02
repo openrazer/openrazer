@@ -1934,6 +1934,9 @@ static ssize_t razer_attr_write_charge_colour(struct device *dev, struct device_
     return count;
 }
 
+static int __must_check razer_send_naga2014_payload(struct razer_mouse_device *device,
+        struct razer_report *request);
+
 /**
  * Read device file "poll_rate"
  *
@@ -2318,7 +2321,10 @@ static ssize_t razer_attr_write_poll_rate(struct device *dev, struct device_attr
         return -EINVAL;
     }
 
-    err = razer_send_payload(device, &request, &response);
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
+        err = razer_send_naga2014_payload(device, &request);
+    else
+        err = razer_send_payload(device, &request, &response);
     if (err)
         return err;
 
@@ -2740,7 +2746,10 @@ static ssize_t razer_attr_write_dpi(struct device *dev, struct device_attribute 
         return -EINVAL;
     }
 
-    err = razer_send_payload(device, &request, &response);
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
+        err = razer_send_naga2014_payload(device, &request);
+    else
+        err = razer_send_payload(device, &request, &response);
     if (err)
         return err;
 
@@ -4600,7 +4609,10 @@ static ssize_t razer_attr_write_led_brightness(struct device *dev, struct device
         return -EINVAL;
     }
 
-    err = razer_send_payload(device, &request, &response);
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_NAGA_2014)
+        err = razer_send_naga2014_payload(device, &request);
+    else
+        err = razer_send_payload(device, &request, &response);
     if (err)
         return err;
 
@@ -5530,6 +5542,14 @@ static ssize_t razer_attr_write_matrix_effect_none_common(struct device *dev, st
         request.transaction_id.id = 0xFF;
         break;
 
+    case USB_DEVICE_ID_RAZER_NAGA_2014:
+        request = razer_chroma_standard_set_led_state(VARSTORE, led_id, false);
+        request.transaction_id.id = 0xFF;
+        err = razer_send_naga2014_payload(device, &request);
+        if (err)
+            return err;
+        return count;
+
     case USB_DEVICE_ID_RAZER_ABYSSUS_V2:
     case USB_DEVICE_ID_RAZER_DEATHADDER_3500:
     case USB_DEVICE_ID_RAZER_DEATHADDER_CHROMA:
@@ -5538,7 +5558,6 @@ static ssize_t razer_attr_write_matrix_effect_none_common(struct device *dev, st
     case USB_DEVICE_ID_RAZER_MAMBA_2012_WIRED:
     case USB_DEVICE_ID_RAZER_NAGA:
     case USB_DEVICE_ID_RAZER_NAGA_2012:
-    case USB_DEVICE_ID_RAZER_NAGA_2014:
     case USB_DEVICE_ID_RAZER_ABYSSUS:
     case USB_DEVICE_ID_RAZER_IMPERATOR:
     case USB_DEVICE_ID_RAZER_NAGA_HEX:
@@ -5685,9 +5704,16 @@ static ssize_t razer_attr_write_matrix_effect_on_common(struct device *dev, stru
         request.transaction_id.id = 0xFF;
         break;
 
+    case USB_DEVICE_ID_RAZER_NAGA_2014:
+        request = razer_chroma_standard_set_led_state(VARSTORE, led_id, true);
+        request.transaction_id.id = 0xFF;
+        err = razer_send_naga2014_payload(device, &request);
+        if (err)
+            return err;
+        return count;
+
     case USB_DEVICE_ID_RAZER_NAGA:
     case USB_DEVICE_ID_RAZER_NAGA_2012:
-    case USB_DEVICE_ID_RAZER_NAGA_2014:
     case USB_DEVICE_ID_RAZER_ABYSSUS:
     case USB_DEVICE_ID_RAZER_IMPERATOR:
     case USB_DEVICE_ID_RAZER_NAGA_HEX:
