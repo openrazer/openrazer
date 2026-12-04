@@ -11,6 +11,8 @@
 #include <linux/hid.h>
 #include <linux/hrtimer.h>
 #include <linux/random.h>
+#include <linux/power_supply.h>
+#include <linux/workqueue.h>
 #include <linux/version.h>
 
 #include "razermouse_driver.h"
@@ -175,7 +177,8 @@ retry:
         print_erroneous_report(device->hdev, response, "Command not supported");
         return -ENOTSUPP;
     case RAZER_CMD_TIMEOUT:
-        print_erroneous_report(device->hdev, response, "Command timed out");
+        if (!READ_ONCE(device->battery_polling))
+            print_erroneous_report(device->hdev, response, "Command timed out");
         return -ETIMEDOUT;
     default:
         print_erroneous_report(device->hdev, response, "Unknown error");
@@ -1615,13 +1618,13 @@ static ssize_t razer_attr_read_device_serial(struct device *dev, struct device_a
 }
 
 /**
- * Read device file "get_battery"
+ * Query the battery level from the device
  *
- * Returns an integer which needs to be scaled from 0-255 -> 0-100
+ * Stores the raw level (0-255) in *level
  */
-static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_attribute *attr, char *buf)
+static int razer_get_charge_level(struct razer_mouse_device *device, u8 *level)
 {
-    struct razer_mouse_device *device = dev_get_drvdata(dev);
+    struct device *dev = &device->hdev->dev;
     struct razer_report request = {0};
     struct razer_report response = {0};
     int err;
@@ -1719,17 +1722,36 @@ static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_at
     if (err)
         return err;
 
-    return sysfs_emit(buf, "%d\n", response.arguments[1]);
+    *level = response.arguments[1];
+    return 0;
 }
 
 /**
- * Read device file "is_charging"
+ * Read device file "get_battery"
  *
- * Returns 0 when not charging, 1 when charging
+ * Returns an integer which needs to be scaled from 0-255 -> 0-100
  */
-static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_attribute *attr, char *buf)
+static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_attribute *attr, char *buf)
 {
     struct razer_mouse_device *device = dev_get_drvdata(dev);
+    u8 level;
+    int err;
+
+    err = razer_get_charge_level(device, &level);
+    if (err)
+        return err;
+
+    return sysfs_emit(buf, "%d\n", level);
+}
+
+/**
+ * Query the charging status from the device
+ *
+ * Stores 0 (not charging) or 1 (charging) in *status
+ */
+static int razer_get_charge_status(struct razer_mouse_device *device, u8 *status)
+{
+    struct device *dev = &device->hdev->dev;
     struct razer_report request = {0};
     struct razer_report response = {0};
     int err;
@@ -1750,8 +1772,8 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
     case USB_DEVICE_ID_RAZER_BASILISK_V3_X_HYPERSPEED:
     case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_RECEIVER:
     case USB_DEVICE_ID_RAZER_BASILISK_MOBILE_WIRED:
-        return sysfs_emit(buf, "0\n");
-        break;
+        *status = 0;
+        return 0;
 
     case USB_DEVICE_ID_RAZER_LANCEHEAD_WIRED:
     case USB_DEVICE_ID_RAZER_LANCEHEAD_WIRELESS:
@@ -1831,7 +1853,26 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
     if (err)
         return err;
 
-    return sysfs_emit(buf, "%d\n", response.arguments[1]);
+    *status = response.arguments[1];
+    return 0;
+}
+
+/**
+ * Read device file "is_charging"
+ *
+ * Returns 0 when not charging, 1 when charging
+ */
+static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_mouse_device *device = dev_get_drvdata(dev);
+    u8 status;
+    int err;
+
+    err = razer_get_charge_status(device, &status);
+    if (err)
+        return err;
+
+    return sysfs_emit(buf, "%d\n", status);
 }
 
 /**
@@ -6585,6 +6626,216 @@ static int razer_input_configured(struct hid_device *hdev,
 /**
  * Mouse init function
  */
+/*
+ * Battery reporting through the power_supply class, so that UPower and desktop
+ * environments show the charge of wireless mice without a userspace daemon.
+ * The device has no battery event, so it is polled.
+ */
+#define RAZER_MOUSE_BATTERY_POLL_INTERVAL (60 * HZ)
+// How long to keep the last values while the mouse does not answer
+#define RAZER_MOUSE_BATTERY_KEEP_TIME (60 * 60 * HZ)
+
+static enum power_supply_property razer_mouse_battery_props[] = {
+    POWER_SUPPLY_PROP_PRESENT,
+    POWER_SUPPLY_PROP_ONLINE,
+    POWER_SUPPLY_PROP_STATUS,
+    POWER_SUPPLY_PROP_CAPACITY,
+    POWER_SUPPLY_PROP_CAPACITY_LEVEL,
+    POWER_SUPPLY_PROP_SCOPE,
+    POWER_SUPPLY_PROP_MODEL_NAME,
+    POWER_SUPPLY_PROP_MANUFACTURER,
+};
+
+static int razer_mouse_battery_get_property(struct power_supply *psy,
+        enum power_supply_property psp,
+        union power_supply_propval *val)
+{
+    struct razer_mouse_device *device = power_supply_get_drvdata(psy);
+    int capacity = READ_ONCE(device->battery_capacity);
+
+    switch (psp) {
+    case POWER_SUPPLY_PROP_PRESENT:
+        val->intval = capacity >= 0;
+        break;
+    case POWER_SUPPLY_PROP_ONLINE:
+        val->intval = READ_ONCE(device->battery_online);
+        break;
+    case POWER_SUPPLY_PROP_STATUS:
+        val->intval = capacity >= 0 ? READ_ONCE(device->battery_status) : POWER_SUPPLY_STATUS_UNKNOWN;
+        break;
+    case POWER_SUPPLY_PROP_CAPACITY:
+        if (capacity < 0)
+            return -ENODATA;
+        val->intval = capacity;
+        break;
+    case POWER_SUPPLY_PROP_CAPACITY_LEVEL:
+        // Always readable, so that UPower accepts the battery while the mouse is off
+        if (capacity < 0)
+            val->intval = POWER_SUPPLY_CAPACITY_LEVEL_UNKNOWN;
+        else if (capacity == 100)
+            val->intval = POWER_SUPPLY_CAPACITY_LEVEL_FULL;
+        else if (capacity >= 80)
+            val->intval = POWER_SUPPLY_CAPACITY_LEVEL_HIGH;
+        else if (capacity >= 20)
+            val->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
+        else if (capacity >= 5)
+            val->intval = POWER_SUPPLY_CAPACITY_LEVEL_LOW;
+        else
+            val->intval = POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL;
+        break;
+    case POWER_SUPPLY_PROP_SCOPE:
+        val->intval = POWER_SUPPLY_SCOPE_DEVICE;
+        break;
+    case POWER_SUPPLY_PROP_MODEL_NAME:
+        // HID names look like "Razer Razer Cobra Pro"
+        val->strval = device->hdev->name;
+        if (!strncmp(val->strval, "Razer Razer ", 12))
+            val->strval += 6;
+        break;
+    case POWER_SUPPLY_PROP_MANUFACTURER:
+        val->strval = "Razer";
+        break;
+    default:
+        return -EINVAL;
+    }
+
+    return 0;
+}
+
+/**
+ * Query the device and update the cached battery values
+ *
+ * Returns true if the values changed
+ */
+static bool razer_mouse_battery_update(struct razer_mouse_device *device)
+{
+    int capacity = -1;
+    int status = POWER_SUPPLY_STATUS_UNKNOWN;
+    bool online;
+    u8 level, charging;
+
+    // Fails while the mouse sleeps, is switched off or out of range, which is not worth a warning
+    WRITE_ONCE(device->battery_polling, true);
+    if (!razer_get_charge_level(device, &level)) {
+        capacity = DIV_ROUND_CLOSEST(level * 100, 255);
+
+        if (!razer_get_charge_status(device, &charging)) {
+            if (!charging)
+                status = POWER_SUPPLY_STATUS_DISCHARGING;
+            else if (capacity == 100)
+                status = POWER_SUPPLY_STATUS_FULL;
+            else
+                status = POWER_SUPPLY_STATUS_CHARGING;
+        }
+    }
+    WRITE_ONCE(device->battery_polling, false);
+
+    online = capacity >= 0;
+    if (online) {
+        device->battery_last_seen = jiffies;
+    } else if (device->battery_capacity >= 0 &&
+               time_before(jiffies, device->battery_last_seen + RAZER_MOUSE_BATTERY_KEEP_TIME)) {
+        // The receiver cannot tell a sleeping mouse from a switched off one.
+        // Report it offline, but keep the last values for a while, as the
+        // mouse falls asleep whenever it is idle for a few minutes.
+        capacity = device->battery_capacity;
+        status = device->battery_status;
+    }
+
+    if (capacity == device->battery_capacity && status == device->battery_status &&
+        online == device->battery_online)
+        return false;
+
+    WRITE_ONCE(device->battery_capacity, capacity);
+    WRITE_ONCE(device->battery_status, status);
+    WRITE_ONCE(device->battery_online, online);
+    return true;
+}
+
+static void razer_mouse_battery_work(struct work_struct *work)
+{
+    struct razer_mouse_device *device = container_of(to_delayed_work(work), struct razer_mouse_device, battery_work);
+
+    if (razer_mouse_battery_update(device))
+        power_supply_changed(device->battery);
+
+    schedule_delayed_work(&device->battery_work, RAZER_MOUSE_BATTERY_POLL_INTERVAL);
+}
+
+/**
+ * Some mice have several interfaces that expose charge_level, e.g. the wired
+ * Cobra Pro. They all talk to the same device, so only the first one of them
+ * gets a power_supply, otherwise their polls run into each other.
+ */
+static bool razer_mouse_is_first_battery_interface(struct hid_device *hdev)
+{
+    struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
+    struct usb_host_config *config = interface_to_usbdev(intf)->actconfig;
+    struct usb_interface_descriptor *desc = &intf->cur_altsetting->desc;
+    int i;
+
+    for (i = 0; i < config->desc.bNumInterfaces; i++) {
+        struct usb_interface_descriptor *other = &config->interface[i]->cur_altsetting->desc;
+
+        if (other->bInterfaceNumber < desc->bInterfaceNumber &&
+            other->bInterfaceProtocol == desc->bInterfaceProtocol &&
+            other->bInterfaceSubClass == desc->bInterfaceSubClass)
+            return false;
+    }
+
+    return true;
+}
+
+/**
+ * Register a power_supply for interfaces that expose charge_level
+ */
+static void razer_mouse_battery_init(struct razer_mouse_device *device)
+{
+    struct hid_device *hdev = device->hdev;
+    struct power_supply_config cfg = { .drv_data = device };
+    struct kernfs_node *kn;
+
+    kn = sysfs_get_dirent(hdev->dev.kobj.sd, "charge_level");
+    if (!kn)
+        return;
+    sysfs_put(kn);
+
+    if (!razer_mouse_is_first_battery_interface(hdev))
+        return;
+
+    device->battery_capacity = -1;
+    device->battery_status = POWER_SUPPLY_STATUS_UNKNOWN;
+    // Have values ready when userspace first looks at the new power_supply
+    razer_mouse_battery_update(device);
+    snprintf(device->battery_name, sizeof(device->battery_name), "razermouse-%s-battery", dev_name(&hdev->dev));
+
+    device->battery_desc.name = device->battery_name;
+    device->battery_desc.type = POWER_SUPPLY_TYPE_BATTERY;
+    device->battery_desc.properties = razer_mouse_battery_props;
+    device->battery_desc.num_properties = ARRAY_SIZE(razer_mouse_battery_props);
+    device->battery_desc.get_property = razer_mouse_battery_get_property;
+
+    device->battery = power_supply_register(&hdev->dev, &device->battery_desc, &cfg);
+    if (IS_ERR(device->battery)) {
+        hid_warn(hdev, "failed to register battery: %ld\n", PTR_ERR(device->battery));
+        device->battery = NULL;
+        return;
+    }
+
+    INIT_DELAYED_WORK(&device->battery_work, razer_mouse_battery_work);
+    schedule_delayed_work(&device->battery_work, RAZER_MOUSE_BATTERY_POLL_INTERVAL);
+}
+
+static void razer_mouse_battery_remove(struct razer_mouse_device *device)
+{
+    if (!device->battery)
+        return;
+
+    cancel_delayed_work_sync(&device->battery_work);
+    power_supply_unregister(device->battery);
+    device->battery = NULL;
+}
+
 static void razer_mouse_init(struct razer_mouse_device *dev, struct hid_device *hdev)
 {
     struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
@@ -7791,6 +8042,8 @@ static int razer_mouse_probe(struct hid_device *hdev, const struct hid_device_id
         goto exit_free;
     }
 
+    razer_mouse_battery_init(dev);
+
     //razer_reset(usb_dev);
     //razer_activate_macro_keys(usb_dev);
     //msleep(3000);
@@ -8929,6 +9182,7 @@ static void razer_mouse_disconnect(struct hid_device *hdev)
 
     }
 
+    razer_mouse_battery_remove(dev);
     hid_hw_stop(hdev);
     hrtimer_cancel(&dev->repeat_timer);
 
