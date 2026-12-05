@@ -103,6 +103,9 @@ struct razer_report razer_chroma_misc_get_keyswitch_optimization(void);
 struct razer_report razer_chroma_misc_set_blade_brightness(unsigned char brightness);
 struct razer_report razer_chroma_misc_get_blade_brightness(void);
 
+struct razer_report razer_chroma_misc_get_blade_bho(void);
+struct razer_report razer_chroma_misc_set_blade_bho(bool enabled, unsigned char threshold);
+
 struct razer_report razer_chroma_misc_one_row_set_custom_frame(unsigned char start_col, unsigned char stop_col, unsigned char *rgb_data);
 struct razer_report razer_chroma_misc_matrix_reactive_trigger(void);
 
