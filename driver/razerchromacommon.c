@@ -1014,6 +1014,45 @@ struct razer_report razer_chroma_misc_get_blade_brightness(void)
 }
 
 /**
+ * Get Battery Health Optimizer (charge limit) state on Razer Blade laptops
+ *
+ * Status Trans Packet Proto DataSize Class CMD Args
+ * 00     1f    0000   00    01       07    92  00
+ *
+ * Response argument[0]:
+ *   bit 7: 1 = enabled, 0 = disabled
+ *   bits 6..0: charge limit percentage (50..80)
+ */
+struct razer_report razer_chroma_misc_get_blade_bho(void)
+{
+    struct razer_report report = get_razer_report(0x07, 0x92, 0x01);
+    report.transaction_id.id = 0x1F;
+    report.arguments[0] = 0x00;
+
+    return report;
+}
+
+/**
+ * Set Battery Health Optimizer (charge limit) state on Razer Blade laptops
+ *
+ * Status Trans Packet Proto DataSize Class CMD Args
+ * 00     1f    0000   00    01       07    12  XX
+ *
+ * Argument[0]:
+ *   bit 7: 1 = enabled, 0 = disabled
+ *   bits 6..0: charge limit percentage (50..80)
+ */
+struct razer_report razer_chroma_misc_set_blade_bho(bool enabled, unsigned char threshold)
+{
+    struct razer_report report = get_razer_report(0x07, 0x12, 0x01);
+    report.transaction_id.id = 0x1F;
+    threshold = clamp_t(unsigned char, threshold, 50, 80);
+    report.arguments[0] = enabled ? (0x80 | threshold) : threshold;
+
+    return report;
+}
+
+/**
  * Sets custom frame for the firefly
  */
 struct razer_report razer_chroma_misc_one_row_set_custom_frame(unsigned char start_col, unsigned char stop_col, unsigned char *rgb_data) // TODO recheck custom frame hex

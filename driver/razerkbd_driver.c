@@ -5563,6 +5563,237 @@ static void razer_kbd_init(struct razer_kbd_device *dev, struct hid_device *hdev
     dev->usb_interface_protocol = intf->cur_altsetting->desc.bInterfaceProtocol;
 }
 
+#if IS_ENABLED(CONFIG_ACPI_BATTERY)
+
+#define RAZER_BHO_MIN_THRESHOLD 50
+#define RAZER_BHO_MAX_THRESHOLD 80
+#define RAZER_BHO_DEFAULT_THRESHOLD 80
+
+static DEFINE_MUTEX(razer_bho_lock);
+static struct razer_kbd_device *razer_bho_dev;
+
+static int razer_bho_send(struct razer_kbd_device *device, struct razer_report *request, struct razer_report *response)
+{
+    int retry;
+    int err = 0;
+
+    request->crc = razer_calculate_crc(request);
+
+    for (retry = 5; retry > 0; retry--) {
+        memset(response, 0, sizeof(*response));
+        mutex_lock(&device->lock);
+        err = razer_get_report(device->hdev, request, response);
+        mutex_unlock(&device->lock);
+        if (err)
+            goto retry_wait;
+
+        if (response->command_class != request->command_class ||
+            response->command_id.id != request->command_id.id) {
+            err = -EIO;
+            goto retry_wait;
+        }
+
+        if (response->status == RAZER_CMD_SUCCESSFUL)
+            return 0;
+
+        if (response->status == RAZER_CMD_NOT_SUPPORTED)
+            return -EOPNOTSUPP;
+
+        if (response->status == RAZER_CMD_FAILURE)
+            return -EINVAL;
+
+        err = (response->status == RAZER_CMD_TIMEOUT) ? -ETIMEDOUT : -EAGAIN;
+
+retry_wait:
+        fsleep(10000);
+    }
+
+    return err ? err : -EIO;
+}
+
+static int razer_bho_get(struct razer_kbd_device *device, bool *enabled, u8 *threshold)
+{
+    struct razer_report request = razer_chroma_misc_get_blade_bho();
+    struct razer_report response = {0};
+    u8 val;
+    int err;
+
+    err = razer_bho_send(device, &request, &response);
+    if (err)
+        return err;
+
+    val = response.arguments[0];
+    *enabled = !!(val & 0x80);
+    *threshold = val & 0x7F;
+    return 0;
+}
+
+static int razer_bho_set(struct razer_kbd_device *device, bool enabled, u8 threshold)
+{
+    struct razer_report request = razer_chroma_misc_set_blade_bho(enabled, threshold);
+    struct razer_report response = {0};
+
+    return razer_bho_send(device, &request, &response);
+}
+
+static ssize_t charge_control_end_threshold_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    bool enabled = false;
+    u8 threshold = RAZER_BHO_DEFAULT_THRESHOLD;
+    int err;
+
+    mutex_lock(&razer_bho_lock);
+    if (!razer_bho_dev) {
+        mutex_unlock(&razer_bho_lock);
+        return -ENODEV;
+    }
+    err = razer_bho_get(razer_bho_dev, &enabled, &threshold);
+    mutex_unlock(&razer_bho_lock);
+
+    if (err)
+        return err;
+
+    return sysfs_emit(buf, "%u\n", enabled ? threshold : 100);
+}
+
+static ssize_t charge_control_end_threshold_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    u8 val;
+    bool enable;
+    u8 target;
+    int err;
+
+    err = kstrtou8(buf, 10, &val);
+    if (err)
+        return err;
+
+    if (val == 100) {
+        enable = false;
+    } else if (val >= RAZER_BHO_MIN_THRESHOLD && val <= RAZER_BHO_MAX_THRESHOLD) {
+        enable = true;
+    } else {
+        return -EINVAL;
+    }
+
+    mutex_lock(&razer_bho_lock);
+    if (!razer_bho_dev) {
+        mutex_unlock(&razer_bho_lock);
+        return -ENODEV;
+    }
+
+    target = enable ? val : razer_bho_dev->bho_last_threshold;
+    err = razer_bho_set(razer_bho_dev, enable, target);
+    if (!err) {
+        razer_bho_dev->bho_enabled = enable;
+        razer_bho_dev->bho_last_threshold = target;
+        razer_bho_dev->bho_restore = true;
+    }
+    mutex_unlock(&razer_bho_lock);
+
+    if (err)
+        return err;
+
+    power_supply_changed(to_power_supply(dev));
+    return count;
+}
+
+static DEVICE_ATTR_RW(charge_control_end_threshold);
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 2, 0)
+static int razer_bho_add_battery(struct power_supply *battery, struct acpi_battery_hook *hook)
+#else
+static int razer_bho_add_battery(struct power_supply *battery)
+#endif
+{
+    return device_create_file(&battery->dev, &dev_attr_charge_control_end_threshold);
+}
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 2, 0)
+static int razer_bho_remove_battery(struct power_supply *battery, struct acpi_battery_hook *hook)
+#else
+static int razer_bho_remove_battery(struct power_supply *battery)
+#endif
+{
+    device_remove_file(&battery->dev, &dev_attr_charge_control_end_threshold);
+    return 0;
+}
+
+static void razer_bho_register(struct razer_kbd_device *dev)
+{
+    bool enabled = false;
+    u8 threshold = 0;
+    int err;
+
+    if (!is_blade_laptop(dev))
+        return;
+
+    err = razer_bho_get(dev, &enabled, &threshold);
+    if (err)
+        return;
+
+    if (enabled && (threshold < RAZER_BHO_MIN_THRESHOLD || threshold > RAZER_BHO_MAX_THRESHOLD))
+        return;
+
+    mutex_lock(&razer_bho_lock);
+    if (razer_bho_dev) {
+        mutex_unlock(&razer_bho_lock);
+        return;
+    }
+    dev->bho_enabled = enabled;
+    dev->bho_last_threshold = (threshold >= RAZER_BHO_MIN_THRESHOLD && threshold <= RAZER_BHO_MAX_THRESHOLD)
+                              ? threshold : RAZER_BHO_DEFAULT_THRESHOLD;
+    dev->bho_restore = enabled;
+    dev->bho_hook.name = "Razer Blade Battery Health Optimizer";
+    dev->bho_hook.add_battery = razer_bho_add_battery;
+    dev->bho_hook.remove_battery = razer_bho_remove_battery;
+    razer_bho_dev = dev;
+    mutex_unlock(&razer_bho_lock);
+
+    razer_battery_hook_register(&dev->bho_hook);
+    dev->bho_hook_registered = true;
+    hid_info(dev->hdev, "Registered battery charge limit hook (BHO %s, %u%%)\n",
+             enabled ? "enabled" : "disabled", dev->bho_last_threshold);
+}
+
+static void razer_bho_unregister(struct razer_kbd_device *dev)
+{
+    if (!dev->bho_hook_registered)
+        return;
+
+    razer_battery_hook_unregister(&dev->bho_hook);
+
+    mutex_lock(&razer_bho_lock);
+    if (razer_bho_dev == dev)
+        razer_bho_dev = NULL;
+    dev->bho_hook_registered = false;
+    mutex_unlock(&razer_bho_lock);
+}
+
+#ifdef CONFIG_PM
+static int razer_kbd_resume(struct hid_device *hdev)
+{
+    struct razer_kbd_device *dev = hid_get_drvdata(hdev);
+
+    if (!dev || !dev->bho_hook_registered || !dev->bho_restore)
+        return 0;
+
+    mutex_lock(&razer_bho_lock);
+    if (razer_bho_dev == dev) {
+        int err = razer_bho_set(dev, dev->bho_enabled, dev->bho_last_threshold);
+        if (err)
+            hid_warn(hdev, "Failed to restore battery charge limit on resume: %d\n", err);
+    }
+    mutex_unlock(&razer_bho_lock);
+
+    return 0;
+}
+#endif
+
+#else /* !CONFIG_ACPI_BATTERY */
+static inline void razer_bho_register(struct razer_kbd_device *dev) {}
+static inline void razer_bho_unregister(struct razer_kbd_device *dev) {}
+#endif
+
 /**
  * Probe method is ran whenever a device is binded to the driver
  */
@@ -6148,6 +6379,8 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
     // Leave autosuspend on for laptops
     if (!is_blade_laptop(dev)) {
         usb_disable_autosuspend(usb_dev);
+    } else if (intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE) {
+        razer_bho_register(dev);
     }
 
     //razer_activate_macro_keys(usb_dev);
@@ -6690,6 +6923,8 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
         device_remove_file(&hdev->dev, &dev_attr_key_alt_f4);
     }
 
+    razer_bho_unregister(dev);
+
     hid_hw_stop(hdev);
     kfree(dev);
     hid_info(hdev, "Razer Device disconnected\n");
@@ -6862,6 +7097,10 @@ static struct hid_driver razer_kbd_driver = {
     .input_mapping = razer_kbd_input_mapping,
     .probe = razer_kbd_probe,
     .remove = razer_kbd_disconnect,
+#if IS_ENABLED(CONFIG_ACPI_BATTERY) && defined(CONFIG_PM)
+    .resume = razer_kbd_resume,
+    .reset_resume = razer_kbd_resume,
+#endif
     .event = razer_event,
     .raw_event = razer_raw_event,
     .input_configured = razer_input_configured,
