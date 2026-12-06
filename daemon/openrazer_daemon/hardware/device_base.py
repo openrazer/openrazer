@@ -1112,8 +1112,8 @@ class RazerDevice(DBusService):
             "perspective_img": self.get_device_image()
         })
 
-    def get_device_image(self):
-        return self.DEVICE_IMAGE
+    def get_device_image(self) -> str:
+        return self.DEVICE_IMAGE or ""
 
     def load_methods(self):
         """
