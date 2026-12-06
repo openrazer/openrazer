@@ -4639,7 +4639,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
 
         // Make sure we actually got the data that was promised to us
         if(count < offset + row_length) {
-            dev_err(dev, "razerkbd: Not enough RGB to fill row (expecting %lu bytes of RGB data, got %lu)\n", row_length, (count - 3));
+            dev_err(dev, "razerkbd: Not enough RGB to fill row (expecting %zu bytes of RGB data, got %zu)\n", row_length, count - offset);
             return -EINVAL;
         }
 
