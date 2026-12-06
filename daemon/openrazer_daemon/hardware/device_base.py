@@ -1133,7 +1133,7 @@ class RazerDevice(DBusService):
             try:
                 new_function = available_functions[method_name]
                 self.logger.debug("Adding %s.%s method to DBus", new_function.interface, new_function.name)
-                self.add_dbus_method(new_function.interface, new_function.name, new_function, new_function.in_sig, new_function.out_sig, new_function.byte_arrays)
+                self.add_dbus_method(new_function.interface, new_function.name, new_function, new_function.in_sig, new_function.out_sig, new_function.byte_arrays, getattr(new_function, 'sender_keyword', None))
             except KeyError as e:
                 raise RuntimeError("Couldn't add method to DBus: " + str(e)) from None
 

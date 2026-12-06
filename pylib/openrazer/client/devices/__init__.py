@@ -602,8 +602,9 @@ class RazerDevice(object):
     @property
     def fan_mode(self) -> str:
         """
-        Fan mode: "auto" or "manual". Manual mode lasts while the daemon runs;
-        if it stops, the driver returns the fans to automatic.
+        Fan mode: "auto" or "manual". Manual mode lasts while the program that
+        set it stays connected: when it exits, for any reason, the daemon
+        returns the fans to automatic.
 
         :raises NotImplementedError: If function is not supported
         """

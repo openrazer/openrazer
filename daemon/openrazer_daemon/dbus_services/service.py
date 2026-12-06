@@ -56,7 +56,7 @@ class DBusService(dbus.service.Object):
 
         self.add_to_connection(bus, object_path)
 
-    def add_dbus_method(self, interface_name, function_name, function, in_signature=None, out_signature=None, byte_arrays=False):
+    def add_dbus_method(self, interface_name, function_name, function, in_signature=None, out_signature=None, byte_arrays=False, sender_keyword=None):
         """
         Add method to DBus Object
 
@@ -77,6 +77,9 @@ class DBusService(dbus.service.Object):
 
         :param byte_arrays: Is byte array
         :type byte_arrays: bool
+
+        :param sender_keyword: If set, the caller's unique bus name is passed to the function as this keyword argument
+        :type sender_keyword: str
         """
 
         # Get class key for use in the DBus introspection table
@@ -84,7 +87,7 @@ class DBusService(dbus.service.Object):
 
         # Create a copy of the function so that if its used multiple times it won't affect other instances if the names changed
         function_deepcopy = copy_func(function, function_name)
-        func = dbus.service.method(interface_name, in_signature=in_signature, out_signature=out_signature, byte_arrays=byte_arrays)(function_deepcopy)
+        func = dbus.service.method(interface_name, in_signature=in_signature, out_signature=out_signature, byte_arrays=byte_arrays, sender_keyword=sender_keyword)(function_deepcopy)
 
         # Add method to DBus tables
         try:
