@@ -31,9 +31,6 @@ class RazerDevice(object):
         self._drv_version = str(self._dbus_interfaces['device'].getDriverVersion())
         self._device_image: str | None = None
 
-        # Deprecated API, but kept for backwards compatibility
-        self._urls = None
-
         self._vid, self._pid = self._dbus_interfaces['device'].getVidPid()
 
         self._serial = serial
@@ -421,16 +418,6 @@ class RazerDevice(object):
             self._device_image = str(self._dbus_interfaces['device'].getDeviceImage())
 
         return self._device_image
-
-    @property
-    def razer_urls(self) -> dict[str, bool | str]:
-        # Deprecated API, but kept for backwards compatibility
-        return {
-            "DEPRECATED": True,
-            "top_img": self.device_image,
-            "side_img": self.device_image,
-            "perspective_img": self.device_image
-        }
 
     @property
     def battery_level(self) -> int:
