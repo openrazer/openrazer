@@ -13,13 +13,19 @@ device's sysfs directory:
 Manual mode in the driver is a lease: if no manual write happens within its
 fan_manual_timeout (30 s by default), the driver switches the fans back to
 automatic. While manual mode is selected through the daemon, a keep-alive
-thread re-writes the targets every few seconds, so manual mode lasts exactly as
-long as the daemon is alive and wants it.
+thread re-writes the targets every few seconds.
+
+Manual mode belongs to the D-Bus client that asked for it. When that client
+leaves the bus (it exits, crashes or is killed) the daemon switches the fans
+back to automatic straight away. If the daemon itself goes away, the driver's
+lease does the same.
 """
 
 import glob
 import os
 import threading
+
+import dbus
 
 from openrazer_daemon.dbus_services import endpoint
 
@@ -80,11 +86,55 @@ def _fan_keepalive_start(self):
     thread.start()
 
 
+def _fan_owner_release(self):
+    """
+    Stop watching the client that owns manual mode
+    """
+    watch = getattr(self, '_fan_owner_watch', None)
+    if watch is not None:
+        watch.cancel()
+    self._fan_owner_watch = None
+    self._fan_owner = None
+
+
+def _fan_owner_set(self, sender):
+    """
+    Make the D-Bus client 'sender' the owner of manual mode: when it leaves the
+    bus, the fans go back to automatic.
+    """
+    _fan_owner_release(self)
+    if not sender:
+        return
+
+    self._fan_owner = sender
+
+    def owner_changed(new_owner):
+        # Called once straight away with the current owner, then with '' when
+        # the client disconnects. Unique names are never reused.
+        if new_owner or self._fan_owner != sender:
+            return
+        self.logger.info("Fan client %s left the bus, switching fans back to automatic", sender)
+        _fan_owner_release(self)
+        _fan_keepalive_stop(self)
+        try:
+            _fan_write_int(self, 'pwm1_enable', 2)
+        except OSError as e:
+            self.logger.warning("Could not switch fans back to automatic: %s", e)
+
+    watch = dbus.SessionBus().watch_name_owner(sender, owner_changed)
+    if self._fan_owner == sender:
+        self._fan_owner_watch = watch
+    else:
+        # The client was already gone and has been dealt with
+        watch.cancel()
+
+
 def fan_close(self):
     """
     Called when the device is closed: stop renewing, and hand the fans back to
     automatic rather than waiting for the lease to run out
     """
+    _fan_owner_release(self)
     _fan_keepalive_stop(self)
     try:
         if _fan_read_int(self, 'pwm1_enable') == 1:
@@ -181,12 +231,11 @@ def get_fan_mode(self):
     return 'manual' if _fan_read_int(self, 'pwm1_enable') == 1 else 'auto'
 
 
-@endpoint('razer.device.fan', 'setFanMode', in_sig='s')
-def set_fan_mode(self, mode):
+@endpoint('razer.device.fan', 'setFanMode', in_sig='s', sender_keyword='sender')
+def set_fan_mode(self, mode, sender=None):
     """
-    Set the fan mode. In manual mode the fans run at their targets for as long
-    as the daemon keeps running; if it stops, the driver returns them to
-    automatic within its lease timeout.
+    Set the fan mode. Manual mode lasts as long as the calling client stays on
+    the bus: when it exits, for any reason, the fans go back to automatic.
 
     :param mode: "auto" or "manual"
     :type mode: str
@@ -196,7 +245,9 @@ def set_fan_mode(self, mode):
     if mode == 'manual':
         _fan_write_int(self, 'pwm1_enable', 1)
         _fan_keepalive_start(self)
+        _fan_owner_set(self, sender)
     elif mode == 'auto':
+        _fan_owner_release(self)
         _fan_keepalive_stop(self)
         _fan_write_int(self, 'pwm1_enable', 2)
     else:
