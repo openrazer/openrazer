@@ -181,6 +181,13 @@ struct razer_kbd_device {
 
     unsigned char block_keys[3];
     unsigned char left_alt_on;
+
+    /* Laptop fan control, exposed through hwmon (NULL if unsupported) */
+    struct device *hwmon_dev;
+    struct mutex fan_lock;          /* serialises multi-command fan sequences */
+    unsigned short fan_target[2];   /* last requested target RPM per fan zone */
+    bool fan_manual;                /* manual mode was set through this driver */
+    struct delayed_work fan_watchdog; /* reverts to automatic when the lease runs out */
 };
 
 struct razer_kbd_usb_device_data {

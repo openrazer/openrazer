@@ -12,6 +12,9 @@
 #include <linux/dmi.h>
 #include <linux/input-event-codes.h>
 #include <linux/version.h>
+#include <linux/delay.h>
+#include <linux/hwmon.h>
+#include <linux/workqueue.h>
 
 #include "usb_hid_keys.h"
 
@@ -5563,6 +5566,387 @@ static void razer_kbd_init(struct razer_kbd_device *dev, struct hid_device *hdev
     dev->usb_interface_protocol = intf->cur_altsetting->desc.bInterfaceProtocol;
 }
 
+/*
+ * Laptop fan support, exposed as a standard hwmon device so that lm-sensors
+ * and other hwmon consumers can read it:
+ *
+ *   fan[12]_input   current fan speed (RPM), as reported by the EC
+ *   fan[12]_target  requested speed (RPM) used in manual mode, clamped to
+ *                   the range the EC accepts (see razer_laptop_fan_range())
+ *   pwm1_enable     1 = manual (fans run at fan[12]_target), 2 = automatic
+ *
+ * Commands (class 0x0D), found by capturing Razer Synapse on a Blade 14 2021:
+ *   0x88 [0x01, zone, 0]             get fan speed, reply arguments[2] * 100 = RPM
+ *   0x82 [0x00, zone, 0, 0]          get power mode (arguments[2]) and fan mode (arguments[3])
+ *   0x02 [0x00, zone, power, manual] set fan mode, keeping the power mode
+ *   0x01 [0x00, zone, rpm / 100]     set manual fan target
+ *
+ * The EC acknowledges fan commands immediately but applies them a few ms
+ * later. If the next fan command arrives within ~6 ms, it drops the zone 1
+ * target and runs that fan at its ~4200 RPM manual default, so every fan
+ * command is followed by a short pause. The fan modes of the two zones are
+ * linked in the EC, so both are always switched together, before any target
+ * is sent.
+ *
+ * Manual mode is a lease: every manual write (pwm1_enable = 1, or a
+ * fan[12]_target write while in manual mode) renews it, and if it is not
+ * renewed within fan_manual_timeout seconds the driver switches the fans back
+ * to automatic by itself. So the fans never stay on a fixed speed because the
+ * program that set it crashed, was killed or forgot to clean up. Programs that
+ * want to hold manual mode re-write their target periodically. The fans also
+ * return to automatic when the device goes away or the driver is unloaded.
+ */
+#define RAZER_FAN_ZONES          2
+#define RAZER_FAN_CMD_DELAY_MS   30
+#define RAZER_FAN_RETRY_DELAY_MS 5000
+
+static unsigned int fan_manual_timeout = 30;
+module_param(fan_manual_timeout, uint, 0644);
+MODULE_PARM_DESC(fan_manual_timeout, "Seconds after the last manual fan write before laptop fans revert to automatic (0 = never, default 30)");
+
+static void razer_laptop_fan_arm_watchdog(struct razer_kbd_device *device)
+{
+    // Callers hold fan_lock, so cancel + schedule cannot race another arm
+    if (fan_manual_timeout) {
+        cancel_delayed_work(&device->fan_watchdog);
+        schedule_delayed_work(&device->fan_watchdog, msecs_to_jiffies(fan_manual_timeout * 1000UL));
+    }
+}
+
+/**
+ * Returns true (and the manual target range) for laptops whose fan commands
+ * have been verified
+ */
+static bool razer_laptop_fan_range(unsigned short pid, long *min, long *max)
+{
+    switch (pid) {
+    case USB_DEVICE_ID_RAZER_BLADE_14_2021:
+        *min = 3300;
+        *max = 5400;
+        return true;
+    }
+    return false;
+}
+
+static struct razer_report razer_fan_report(unsigned char command_id, unsigned char data_size)
+{
+    struct razer_report report = get_razer_report(0x0D, command_id, data_size);
+
+    report.transaction_id.id = 0x1F;
+    return report;
+}
+
+static int razer_laptop_fan_get_speed(struct razer_kbd_device *device, int zone, long *rpm)
+{
+    struct razer_report request = razer_fan_report(0x88, 0x03);
+    struct razer_report response = {0};
+    int err;
+
+    request.arguments[0] = 0x01;
+    request.arguments[1] = zone;
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    *rpm = response.arguments[2] * 100;
+    return 0;
+}
+
+static int razer_laptop_fan_get_mode(struct razer_kbd_device *device, int zone, unsigned char *power_mode, bool *manual)
+{
+    struct razer_report request = razer_fan_report(0x82, 0x04);
+    struct razer_report response = {0};
+    int err;
+
+    request.arguments[0] = 0x00;
+    request.arguments[1] = zone;
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    *power_mode = response.arguments[2];
+    *manual = response.arguments[3] != 0;
+    return 0;
+}
+
+static int razer_laptop_fan_set_mode(struct razer_kbd_device *device, int zone, unsigned char power_mode, bool manual)
+{
+    struct razer_report request = razer_fan_report(0x02, 0x04);
+    struct razer_report response = {0};
+    int err;
+
+    request.arguments[0] = 0x00;
+    request.arguments[1] = zone;
+    request.arguments[2] = power_mode;
+    request.arguments[3] = manual ? 0x01 : 0x00;
+
+    err = razer_send_payload(device, &request, &response);
+    msleep(RAZER_FAN_CMD_DELAY_MS);
+    return err;
+}
+
+static int razer_laptop_fan_set_target(struct razer_kbd_device *device, int zone, unsigned short rpm)
+{
+    struct razer_report request = razer_fan_report(0x01, 0x03);
+    struct razer_report response = {0};
+    int err;
+
+    request.arguments[0] = 0x00;
+    request.arguments[1] = zone;
+    request.arguments[2] = rpm / 100;
+
+    err = razer_send_payload(device, &request, &response);
+    msleep(RAZER_FAN_CMD_DELAY_MS);
+    return err;
+}
+
+/**
+ * Switch both fan zones to manual (using the stored targets) or automatic.
+ * Must be called with fan_lock held.
+ */
+static int razer_laptop_fan_set_manual(struct razer_kbd_device *device, bool manual)
+{
+    unsigned char power_mode;
+    bool current_manual;
+    int zone, err;
+
+    // Start the lease before the first command, so a sequence that fails
+    // half-way (one zone already manual) is still undone
+    if (manual) {
+        device->fan_manual = true;
+        razer_laptop_fan_arm_watchdog(device);
+    }
+
+    for (zone = 1; zone <= RAZER_FAN_ZONES; zone++) {
+        err = razer_laptop_fan_get_mode(device, zone, &power_mode, &current_manual);
+        if (err)
+            return err;
+        err = razer_laptop_fan_set_mode(device, zone, power_mode, manual);
+        if (err)
+            return err;
+    }
+
+    if (!manual) {
+        device->fan_manual = false;
+        cancel_delayed_work(&device->fan_watchdog);
+        return 0;
+    }
+
+    for (zone = 1; zone <= RAZER_FAN_ZONES; zone++) {
+        err = razer_laptop_fan_set_target(device, zone, device->fan_target[zone - 1]);
+        if (err)
+            return err;
+    }
+    return 0;
+}
+
+/**
+ * Lease expired: switch the fans back to automatic
+ */
+static void razer_laptop_fan_watchdog(struct work_struct *work)
+{
+    struct razer_kbd_device *device = container_of(to_delayed_work(work), struct razer_kbd_device, fan_watchdog);
+
+    mutex_lock(&device->fan_lock);
+    if (device->fan_manual) {
+        pr_info("razerkbd: no manual fan update for %u s, switching fans back to automatic\n", fan_manual_timeout);
+        if (razer_laptop_fan_set_manual(device, false)) {
+            pr_warn("razerkbd: could not switch fans back to automatic, retrying\n");
+            schedule_delayed_work(&device->fan_watchdog, msecs_to_jiffies(RAZER_FAN_RETRY_DELAY_MS));
+        }
+    }
+    mutex_unlock(&device->fan_lock);
+}
+
+#if IS_REACHABLE(CONFIG_HWMON)
+static umode_t razer_fan_is_visible(const void *data, enum hwmon_sensor_types type, u32 attr, int channel)
+{
+    switch (type) {
+    case hwmon_fan:
+        switch (attr) {
+        case hwmon_fan_input:
+        case hwmon_fan_label:
+            return 0444;
+        case hwmon_fan_target:
+            // Group-writable like the driver's other control files, so the
+            // openrazer daemon (plugdev, via the udev rule) can drive the fans
+            return 0664;
+        default:
+            break;
+        }
+        break;
+    case hwmon_pwm:
+        if (attr == hwmon_pwm_enable)
+            return 0664;
+        break;
+    default:
+        break;
+    }
+    return 0;
+}
+
+static int razer_fan_read(struct device *dev, enum hwmon_sensor_types type, u32 attr, int channel, long *val)
+{
+    struct razer_kbd_device *device = dev_get_drvdata(dev);
+    unsigned char power_mode;
+    bool manual;
+    long min, max;
+    int err;
+
+    if (!razer_laptop_fan_range(device->usb_pid, &min, &max))
+        return -EOPNOTSUPP;
+
+    if (type == hwmon_fan) {
+        switch (attr) {
+        case hwmon_fan_input:
+            // Under fan_lock so a read never lands between two commands of a
+            // fan sequence (see RAZER_FAN_CMD_DELAY_MS)
+            mutex_lock(&device->fan_lock);
+            err = razer_laptop_fan_get_speed(device, channel + 1, val);
+            mutex_unlock(&device->fan_lock);
+            return err;
+        case hwmon_fan_target:
+            mutex_lock(&device->fan_lock);
+            *val = device->fan_target[channel];
+            mutex_unlock(&device->fan_lock);
+            return 0;
+        default:
+            break;
+        }
+    } else if (type == hwmon_pwm && attr == hwmon_pwm_enable) {
+        mutex_lock(&device->fan_lock);
+        err = razer_laptop_fan_get_mode(device, 1, &power_mode, &manual);
+        mutex_unlock(&device->fan_lock);
+        if (err)
+            return err;
+        *val = manual ? 1 : 2;
+        return 0;
+    }
+    return -EOPNOTSUPP;
+}
+
+static int razer_fan_write(struct device *dev, enum hwmon_sensor_types type, u32 attr, int channel, long val)
+{
+    struct razer_kbd_device *device = dev_get_drvdata(dev);
+    unsigned char power_mode;
+    bool manual;
+    long min, max;
+    int err = -EOPNOTSUPP;
+
+    if (!razer_laptop_fan_range(device->usb_pid, &min, &max))
+        return -EOPNOTSUPP;
+
+    mutex_lock(&device->fan_lock);
+    if (type == hwmon_fan && attr == hwmon_fan_target) {
+        // The EC works in steps of 100 RPM
+        val = clamp_val(DIV_ROUND_CLOSEST(val, 100) * 100, min, max);
+        device->fan_target[channel] = val;
+        // Only send it now if the fans are in manual mode; otherwise it is
+        // applied when pwm1_enable is set to 1
+        err = razer_laptop_fan_get_mode(device, channel + 1, &power_mode, &manual);
+        if (!err && manual) {
+            // Renews the manual lease (and takes it over if another tool
+            // put the fans in manual mode)
+            device->fan_manual = true;
+            razer_laptop_fan_arm_watchdog(device);
+            err = razer_laptop_fan_set_target(device, channel + 1, val);
+        }
+    } else if (type == hwmon_pwm && attr == hwmon_pwm_enable) {
+        if (val == 1)
+            err = razer_laptop_fan_set_manual(device, true);
+        else if (val == 2)
+            err = razer_laptop_fan_set_manual(device, false);
+        else
+            err = -EINVAL;
+    }
+    mutex_unlock(&device->fan_lock);
+    return err;
+}
+
+static int razer_fan_read_string(struct device *dev, enum hwmon_sensor_types type, u32 attr, int channel, const char **str)
+{
+    static const char * const labels[RAZER_FAN_ZONES] = { "Fan 1", "Fan 2" };
+
+    if (type == hwmon_fan && attr == hwmon_fan_label) {
+        *str = labels[channel];
+        return 0;
+    }
+    return -EOPNOTSUPP;
+}
+
+static const struct hwmon_ops razer_fan_hwmon_ops = {
+    .is_visible = razer_fan_is_visible,
+    .read = razer_fan_read,
+    .write = razer_fan_write,
+    .read_string = razer_fan_read_string,
+};
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 5, 0)
+static const struct hwmon_channel_info * const razer_fan_hwmon_info[] = {
+#else
+static const struct hwmon_channel_info *razer_fan_hwmon_info[] = {
+#endif
+    HWMON_CHANNEL_INFO(fan,
+    HWMON_F_INPUT | HWMON_F_TARGET | HWMON_F_LABEL,
+    HWMON_F_INPUT | HWMON_F_TARGET | HWMON_F_LABEL),
+    HWMON_CHANNEL_INFO(pwm, HWMON_PWM_ENABLE),
+    NULL
+};
+
+static const struct hwmon_chip_info razer_fan_hwmon_chip_info = {
+    .ops = &razer_fan_hwmon_ops,
+    .info = razer_fan_hwmon_info,
+};
+#endif /* IS_REACHABLE(CONFIG_HWMON) */
+
+/**
+ * Register the fan hwmon device on laptops with verified fan support
+ */
+static void razer_laptop_fan_register(struct razer_kbd_device *dev, struct hid_device *hdev)
+{
+#if IS_REACHABLE(CONFIG_HWMON)
+    long min, max;
+
+    if (!razer_laptop_fan_range(dev->usb_pid, &min, &max))
+        return;
+
+    mutex_init(&dev->fan_lock);
+    INIT_DELAYED_WORK(&dev->fan_watchdog, razer_laptop_fan_watchdog);
+    dev->fan_manual = false;
+    // Until a target is set, switching to manual runs the fans at full speed,
+    // the safe choice
+    dev->fan_target[0] = max;
+    dev->fan_target[1] = max;
+
+    dev->hwmon_dev = hwmon_device_register_with_info(&hdev->dev, "razer_blade", dev,
+                     &razer_fan_hwmon_chip_info, NULL);
+    if (IS_ERR(dev->hwmon_dev)) {
+        hid_warn(hdev, "failed to register fan hwmon device: %ld\n", PTR_ERR(dev->hwmon_dev));
+        dev->hwmon_dev = NULL;
+    }
+#endif
+}
+
+static void razer_laptop_fan_unregister(struct razer_kbd_device *dev)
+{
+#if IS_REACHABLE(CONFIG_HWMON)
+    if (dev->hwmon_dev) {
+        hwmon_device_unregister(dev->hwmon_dev);
+        dev->hwmon_dev = NULL;
+
+        // Never leave the fans on a fixed speed behind us (best effort, the
+        // device may already be gone)
+        cancel_delayed_work_sync(&dev->fan_watchdog);
+        mutex_lock(&dev->fan_lock);
+        if (dev->fan_manual && razer_laptop_fan_set_manual(dev, false))
+            pr_warn("razerkbd: could not switch fans back to automatic on removal\n");
+        mutex_unlock(&dev->fan_lock);
+    }
+#endif
+}
+
 /**
  * Probe method is ran whenever a device is binded to the driver
  */
@@ -6150,6 +6534,10 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
         usb_disable_autosuspend(usb_dev);
     }
 
+    // Fan control lives on the control (mouse protocol) interface
+    if (intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE)
+        razer_laptop_fan_register(dev, hdev);
+
     //razer_activate_macro_keys(usb_dev);
     //msleep(3000);
     return 0;
@@ -6689,6 +7077,9 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
         device_remove_file(&hdev->dev, &dev_attr_key_alt_tab);
         device_remove_file(&hdev->dev, &dev_attr_key_alt_f4);
     }
+
+    if (dev)
+        razer_laptop_fan_unregister(dev);
 
     hid_hw_stop(hdev);
     kfree(dev);
