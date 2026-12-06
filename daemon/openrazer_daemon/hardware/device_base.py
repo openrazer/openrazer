@@ -1196,6 +1196,11 @@ class RazerDevice(DBusService):
         if self._battery_manager:
             self._battery_manager.close()
 
+        if 'set_fan_mode' in self.METHODS:
+            # Stop renewing manual fan mode and hand the fans back to automatic
+            from openrazer_daemon.dbus_services.dbus_methods.laptop_fan import fan_close
+            fan_close(self)
+
     def close(self):
         """
         Close any resources opened by subclasses

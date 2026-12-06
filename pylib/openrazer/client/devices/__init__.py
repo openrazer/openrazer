@@ -63,6 +63,8 @@ class RazerDevice(object):
             'hyperpolling_indicator_led': self._has_feature('razer.device.misc', ('getHyperPollingLED', 'setHyperPollingLED')),
             'hyperpolling_multi_indicator_led_modes': self._has_feature('razer.device.misc', ('getHyperPollingMultiLEDModes', 'setHyperPollingMultiLEDModes')),
 
+            'fan': self._has_feature('razer.device.fan', ('getFanSpeeds', 'getFanMode', 'setFanMode')),
+
             'poll_rate': self._has_feature('razer.device.misc', ('getPollRate', 'setPollRate')),
             'supported_poll_rates': self._has_feature('razer.device.misc', 'getSupportedPollRates'),
             'dpi': self._has_feature('razer.device.dpi', ('getDPI', 'setDPI')),
@@ -242,6 +244,8 @@ class RazerDevice(object):
             self._dbus_interfaces['profile_led'] = _dbus.Interface(self._dbus, "razer.device.lighting.profile_led")
         if self.has('scroll_mode') or self.has('scroll_acceleration') or self.has('scroll_smart_reel'):
             self._dbus_interfaces['scroll'] = _dbus.Interface(self._dbus, "razer.device.scroll")
+        if self.has('fan'):
+            self._dbus_interfaces['fan'] = _dbus.Interface(self._dbus, "razer.device.fan")
 
     def _get_available_features(self) -> dict[str, list[str]]:
         introspect_interface = _dbus.Interface(self._dbus, 'org.freedesktop.DBus.Introspectable')
@@ -533,6 +537,86 @@ class RazerDevice(object):
 
             self._dbus_interfaces['device'].setPollRate(poll_rate)
 
+        else:
+            raise NotImplementedError()
+
+    @property
+    def fan_count(self) -> int:
+        """
+        Number of fans (laptops)
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('fan'):
+            return int(self._dbus_interfaces['fan'].getFanCount())
+        raise NotImplementedError()
+
+    @property
+    def fan_speeds(self) -> list[int]:
+        """
+        Current speed of each fan in RPM, as reported by the laptop
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('fan'):
+            return [int(rpm) for rpm in self._dbus_interfaces['fan'].getFanSpeeds()]
+        raise NotImplementedError()
+
+    @property
+    def fan_targets(self) -> list[int]:
+        """
+        Manual target of each fan in RPM
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('fan'):
+            return [int(rpm) for rpm in self._dbus_interfaces['fan'].getFanTargets()]
+        raise NotImplementedError()
+
+    @property
+    def fan_target_range(self) -> tuple[int, int]:
+        """
+        (minimum, maximum) manual fan target in RPM that the laptop accepts
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('fan'):
+            low, high = self._dbus_interfaces['fan'].getFanTargetRange()
+            return int(low), int(high)
+        raise NotImplementedError()
+
+    def set_fan_target(self, fan: int, rpm: int) -> None:
+        """
+        Set the manual target of one fan (numbered from 1). Takes effect in
+        manual fan mode; clamped to fan_target_range.
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('fan'):
+            if not isinstance(fan, int) or not isinstance(rpm, int):
+                raise ValueError("Fan and RPM must be integers")
+            self._dbus_interfaces['fan'].setFanTarget(fan, rpm)
+        else:
+            raise NotImplementedError()
+
+    @property
+    def fan_mode(self) -> str:
+        """
+        Fan mode: "auto" or "manual". Manual mode lasts while the daemon runs;
+        if it stops, the driver returns the fans to automatic.
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('fan'):
+            return str(self._dbus_interfaces['fan'].getFanMode())
+        raise NotImplementedError()
+
+    @fan_mode.setter
+    def fan_mode(self, mode: str) -> None:
+        if self.has('fan'):
+            if mode not in ('auto', 'manual'):
+                raise ValueError("Fan mode must be 'auto' or 'manual'")
+            self._dbus_interfaces['fan'].setFanMode(mode)
         else:
             raise NotImplementedError()
 
