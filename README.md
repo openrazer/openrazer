@@ -305,6 +305,8 @@ This will output something similar to this:
 | Razer Orochi V2 2026 (Receiver)                               |  1532:00E0  |
 | Razer Viper V4 Pro (Wired)                                    |  1532:00E5  |
 | Razer Viper V4 Pro (Wireless)                                 |  1532:00E6  |
+| Razer Basilisk V4 HyperSpeed (Receiver)                       |  1532:00EA  |
+| Razer Basilisk V4 HyperSpeed (Wired)                          |  1532:00EB  |
 
 ### Mousemats
 | Device                                                        | USB VID:PID |

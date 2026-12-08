@@ -117,6 +117,9 @@ struct razer_report razer_chroma_misc_set_polling_rate(unsigned short polling_ra
 struct razer_report razer_chroma_misc_get_polling_rate2(void);
 struct razer_report razer_chroma_misc_set_polling_rate2(unsigned short polling_rate, unsigned short argument);
 
+struct razer_report razer_chroma_misc_get_polling_rate3(void);
+struct razer_report razer_chroma_misc_set_polling_rate3(unsigned short polling_rate);
+
 struct razer_report razer_chroma_misc_get_dock_brightness(void);
 struct razer_report razer_chroma_misc_set_dock_brightness(unsigned char brightness);
 
