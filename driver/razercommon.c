@@ -37,7 +37,8 @@ int razer_send_control_msg(struct hid_device *hdev, const void *data, u16 size, 
     // Wait
     fsleep(wait);
 
-    if (ret)
+    // A device that is gone fails every request, and the callers return at once
+    if (ret && ret != -ENODEV)
         hid_warn(hdev, "Failed to send USB control message: %d\n", ret);
 
     return ret;
@@ -86,7 +87,8 @@ int razer_get_usb_response(struct hid_device *hdev, uint report_index, struct ra
                                USB_CTRL_SET_TIMEOUT, // time in msecs to wait for the message to complete before timing out
                                GFP_KERNEL);
     if (err) {
-        hid_warn(hdev, "Failed to receive USB control message: %d\n", err);
+        if (err != -ENODEV)
+            hid_warn(hdev, "Failed to receive USB control message: %d\n", err);
         return err;
     }
 
@@ -181,7 +183,7 @@ int razer_send_control_msg_old_device(struct hid_device *hdev, const void *data,
     // Wait
     fsleep(wait);
 
-    if (ret)
+    if (ret && ret != -ENODEV)
         hid_warn(hdev, "Failed to send USB control message: %d\n", ret);
 
     return ret;
@@ -225,7 +227,7 @@ int razer_send_argb_msg(struct hid_device* hdev, unsigned char channel, size_t s
                                USB_CTRL_SET_TIMEOUT, // time in msecs to wait for the message to complete before timing out
                                GFP_KERNEL);
 
-    if (ret)
+    if (ret && ret != -ENODEV)
         hid_warn(hdev, "Failed to send USB control message: %d\n", ret);
 
     return ret;
