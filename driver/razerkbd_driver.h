@@ -7,6 +7,18 @@
 #ifndef __HID_RAZER_KBD_H
 #define __HID_RAZER_KBD_H
 
+#if IS_ENABLED(CONFIG_ACPI_BATTERY)
+#include <acpi/battery.h>
+
+#ifdef LINUX_ACPI_BATTERY_HOOK_PREFIXED
+#define razer_battery_hook_register acpi_battery_hook_register
+#define razer_battery_hook_unregister acpi_battery_hook_unregister
+#else
+#define razer_battery_hook_register battery_hook_register
+#define razer_battery_hook_unregister battery_hook_unregister
+#endif
+#endif
+
 #define USB_DEVICE_ID_RAZER_BLACKWIDOW_ULTIMATE_2012 0x010D
 // 2011 or so edition, see https://web.archive.org/web/20111113132427/http://store.razerzone.com:80/store/razerusa/en_US/pd/productID.235228400/categoryId.49136200/parentCategoryId.35156900
 #define USB_DEVICE_ID_RAZER_BLACKWIDOW_STEALTH_EDITION 0x010E
@@ -181,6 +193,14 @@ struct razer_kbd_device {
 
     unsigned char block_keys[3];
     unsigned char left_alt_on;
+
+#if IS_ENABLED(CONFIG_ACPI_BATTERY)
+    struct acpi_battery_hook bho_hook;
+    bool bho_hook_registered;
+    bool bho_enabled;
+    bool bho_restore;
+    u8 bho_last_threshold;
+#endif
 };
 
 struct razer_kbd_usb_device_data {
