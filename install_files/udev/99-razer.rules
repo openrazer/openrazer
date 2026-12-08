@@ -1,3 +1,7 @@
+# Virtual devices (see driver/razercommon.c) have no USB parent, so the rules
+# below never match them. Set their group once the driver has bound them.
+ACTION=="bind", SUBSYSTEM=="hid", KERNEL=="0006:1532:*", ENV{HID_PHYS}=="openrazer-virtual/v1/*", DRIVER=="razerkbd", RUN+="razer_mount razerkbd $kernel"
+ACTION=="bind", SUBSYSTEM=="hid", KERNEL=="0006:1532:*", ENV{HID_PHYS}=="openrazer-virtual/v1/*", DRIVER=="razermouse", RUN+="razer_mount razermouse $kernel"
 ACTION!="add", GOTO="razer_end"
 SUBSYSTEMS=="usb|input|hid", ATTRS{idVendor}=="1532", GOTO="razer_vendor"
 GOTO="razer_end"
