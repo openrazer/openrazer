@@ -406,6 +406,8 @@ class RazerDevice(DBusService):
                 bright_func = None
                 if i == "backlight":
                     bright_func = getattr(self, "setBrightness", None)
+                    if bright_func is None:
+                        bright_func = getattr(self, "setBacklightBrightness", None)
                 elif 'set_' + i + '_brightness' in self.METHODS:
                     bright_func = getattr(self, "set" + self.capitalize_first_char(i) + "Brightness", None)
 
@@ -431,6 +433,8 @@ class RazerDevice(DBusService):
                 bright_func = None
                 if i == "backlight":
                     bright_func = getattr(self, "setBrightness", None)
+                    if bright_func is None:
+                        bright_func = getattr(self, "setBacklightBrightness", None)
                 elif 'set_' + i + '_brightness' in self.METHODS:
                     bright_func = getattr(self, "set" + self.capitalize_first_char(i) + "Brightness", None)
 
@@ -456,6 +460,10 @@ class RazerDevice(DBusService):
 
                 # find the effect method
                 effect_func = getattr(self, effect_func_name, None)
+
+                if effect_func is None and i == "backlight":
+                    effect_func_name = 'setBacklight' + self.capitalize_first_char(self.zone[i]["effect"])
+                    effect_func = getattr(self, effect_func_name, None)
 
                 # check if the effect method exists only if we didn't look for spectrum (because resetting to Spectrum when the effect is Spectrum is in vain)
                 if effect_func == None and not self.zone[i]["effect"] == "spectrum":

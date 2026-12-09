@@ -723,7 +723,14 @@ class RazerNaga2014(__RazerDevice):
     USB_VID = 0x1532
     USB_PID = 0x0040
     METHODS = ['get_device_type_mouse', 'max_dpi', 'get_dpi_xy', 'set_dpi_xy', 'get_poll_rate', 'set_poll_rate',
-               'set_logo_none', 'set_logo_on', 'set_scroll_none', 'set_scroll_on', 'set_backlight_none', 'set_backlight_on']
+               'get_logo_brightness', 'set_logo_brightness',
+               'get_scroll_brightness', 'set_scroll_brightness',
+               'get_backlight_brightness', 'set_backlight_brightness',
+               'naga2014_set_logo_static', 'naga2014_set_logo_blinking', 'naga2014_set_logo_breath_mono',
+               'naga2014_set_scroll_static', 'naga2014_set_scroll_blinking', 'naga2014_set_scroll_breath_mono',
+               'naga2014_set_backlight_static', 'naga2014_set_backlight_blinking', 'naga2014_set_backlight_breath_mono',
+               'set_logo_none', 'set_logo_on', 'set_scroll_none', 'set_scroll_on',
+               'set_backlight_none', 'set_backlight_on']
 
     DEVICE_IMAGE = "https://assets.razerzone.com/eeimages/support/products/227/227_razer_naga_2014.png"
 
