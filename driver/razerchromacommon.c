@@ -1186,6 +1186,57 @@ struct razer_report razer_chroma_misc_set_polling_rate2(unsigned short polling_r
 }
 
 /**
+ * Get the polling rate from the device
+ *
+ * Used by e.g. the Basilisk V4 HyperSpeed, which answers 0x05 (not supported)
+ * to both 0x85 and 0xC0.
+ *
+ * Identifier is in arg[1]
+ *
+ * 0x01 = 1000Hz
+ * 0x02 =  500Hz
+ * 0x08 =  125Hz
+ */
+struct razer_report razer_chroma_misc_get_polling_rate3(void)
+{
+    struct razer_report report = get_razer_report(0x00, 0x8E, 0x02);
+
+    report.arguments[0] = 0x01;
+
+    return report;
+}
+
+/**
+ * Set the polling rate of the device
+ *
+ * 0x01 = 1000 Hz
+ * 0x02 =  500 Hz
+ * 0x08 =  125 Hz
+ */
+struct razer_report razer_chroma_misc_set_polling_rate3(unsigned short polling_rate)
+{
+    struct razer_report report = get_razer_report(0x00, 0x0E, 0x02);
+
+    report.arguments[0] = 0x01;
+    switch(polling_rate) {
+    case 1000:
+        report.arguments[1] = 0x01;
+        break;
+    case  500:
+        report.arguments[1] = 0x02;
+        break;
+    case  125:
+        report.arguments[1] = 0x08;
+        break;
+    default: // 500Hz
+        report.arguments[1] = 0x02;
+        break;
+    }
+
+    return report;
+}
+
+/**
  * Get brightness of charging dock
  */
 struct razer_report razer_chroma_misc_get_dock_brightness(void)
