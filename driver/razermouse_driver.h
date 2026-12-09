@@ -176,6 +176,17 @@ struct razer_mouse_device {
         unsigned char profile;
         unsigned char leds;
     } da3_5g;
+
+    // Battery reporting through the power_supply class
+    struct power_supply *battery;
+    struct power_supply_desc battery_desc;
+    struct delayed_work battery_work;
+    char battery_name[64];
+    int battery_capacity; // Percent, -1 when unknown
+    int battery_status;   // POWER_SUPPLY_STATUS_*
+    bool battery_polling; // Set while polling, a sleeping or switched off mouse times out
+    unsigned long battery_last_seen; // jiffies of the last successful query
+    bool battery_online;  // The last query reached the mouse
 };
 
 // Mamba Key Location
