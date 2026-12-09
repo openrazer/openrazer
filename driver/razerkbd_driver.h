@@ -179,7 +179,7 @@ struct razer_kbd_device {
     unsigned short usb_vid;
     unsigned short usb_pid;
 
-    unsigned char block_keys[3];
+    unsigned char block_keys[4]; /* super, alt+tab, alt+f4, copilot */
     unsigned char left_alt_on;
 };
 

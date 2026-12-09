@@ -54,6 +54,7 @@ class RazerDevice(object):
             'keyboard_layout': self._has_feature('razer.device.misc', 'getKeyboardLayout'),
             'game_mode_led': self._has_feature('razer.device.led.gamemode'),
             'keyswitch_optimization': self._has_feature('razer.device.misc.keyswitchoptimization', ('getKeyswitchOptimization', 'setKeyswitchOptimization')),
+            'game_mode_keys': self._has_feature('razer.device.misc.gamemodekeys', ('getGameModeKeys', 'setGameModeKeys')),
             'macro_mode_led': self._has_feature('razer.device.led.macromode', 'setMacroMode'),
             'macro_mode_led_effect': self._has_feature('razer.device.led.macromode', 'setMacroEffect'),
             'reactive_trigger': self._has_feature('razer.device.misc', 'triggerReactive'),
@@ -233,6 +234,8 @@ class RazerDevice(object):
             self._dbus_interfaces['game_mode_led'] = _dbus.Interface(self._dbus, "razer.device.led.gamemode")
         if self.has('keyswitch_optimization'):
             self._dbus_interfaces['keyswitch_optimization'] = _dbus.Interface(self._dbus, "razer.device.misc.keyswitchoptimization")
+        if self.has('game_mode_keys'):
+            self._dbus_interfaces['game_mode_keys'] = _dbus.Interface(self._dbus, "razer.device.misc.gamemodekeys")
         if self.has('macro_mode_led'):
             self._dbus_interfaces['macro_mode_led'] = _dbus.Interface(self._dbus, "razer.device.led.macromode")
         if self.has('lighting_profile_led_red') or self.has('lighting_profile_led_green') or self.has('lighting_profile_led_blue'):
