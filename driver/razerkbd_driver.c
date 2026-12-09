@@ -3473,6 +3473,30 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
         }
         break;
 
+    case USB_DEVICE_ID_RAZER_BLADE_15_ADV_EARLY_2021:
+        if (count != 1 && count != 4 && count != 7) {
+            dev_warn(dev, "razerkbd: Starlight only accepts Speed (1byte). Speed, RGB (4byte). Speed, RGB, RGB (7byte)\n");
+            return -EINVAL;
+        }
+
+        if ((unsigned char)buf[0] < 0x01 || (unsigned char)buf[0] > 0x03) {
+            dev_warn(dev, "razerkbd: Starlight speed must be between 1 and 3\n");
+            return -EINVAL;
+        }
+
+        if (count == 7) {
+            request = razer_chroma_standard_matrix_effect_starlight_dual((unsigned char)buf[0], (struct razer_rgb*)&buf[1], (struct razer_rgb*)&buf[4]);
+        } else if (count == 4) {
+            request = razer_chroma_standard_matrix_effect_starlight_single((unsigned char)buf[0], (struct razer_rgb*)&buf[1]);
+        } else {
+            request = razer_chroma_standard_matrix_effect_starlight_random((unsigned char)buf[0]);
+        }
+        request.transaction_id.id = 0xFF;
+        err = razer_send_payload(device, &request, &response);
+        if (err)
+            return err;
+        break;
+
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_CHROMA_V2:
         if(count == 7) {
             request = razer_chroma_standard_matrix_effect_starlight_dual(buf[0], (struct razer_rgb*)&buf[1], (struct razer_rgb*)&buf[4]);
@@ -3518,7 +3542,6 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
     case USB_DEVICE_ID_RAZER_BLADE_PRO_LATE_2019:
     case USB_DEVICE_ID_RAZER_BLADE_STUDIO_EDITION_2019:
     case USB_DEVICE_ID_RAZER_BLADE_15_ADV_2020:
-    case USB_DEVICE_ID_RAZER_BLADE_15_ADV_EARLY_2021:
     case USB_DEVICE_ID_RAZER_BLADE_15_ADV_MID_2021:
     case USB_DEVICE_ID_RAZER_BLADE_17_PRO_MID_2021:
     case USB_DEVICE_ID_RAZER_BLADE_15_ADV_EARLY_2022:
