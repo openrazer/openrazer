@@ -63,6 +63,10 @@ device_del razer
 If you're on macOS or Windows I recommend to use VirtualBox and use USB passthough as described here:
 [VirtualBox USB Support](https://www.virtualbox.org/manual/ch03.html#settings-usb)
 
+If you want to control your Razer devices on Windows itself, rather than contribute to OpenRazer, OpenRazer does not run there - but
+there are community projects that do. See the ["Windows" section in the README](README.md#windows) for the current list.
+Support requests for these projects should go to their own repositories, not the OpenRazer issue tracker.
+
 Make sure you're using the same kernel version on both your development as your test machine. Easiest way
 to achieve this is to use the same Linux distribution and use the latest available kernel version.
 

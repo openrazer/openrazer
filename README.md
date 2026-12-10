@@ -39,6 +39,16 @@ The following applications complement and interact with this driver:
 * [Snake](http://bithatch.co.uk/snake.html) - a stylised tool and tray applet for configuring Razer devices on Linux, written in Java.
 * [Chroma Feedback](https://github.com/redaxmedia/chroma-feedback) - Turn your Razer keyboard, mouse or headphone into a extreme feedback device
 
+## Windows
+
+OpenRazer itself only runs on Linux, as it consists of a Linux kernel module and a D-Bus daemon. Community projects bring Razer device control to Windows in user space, independent of Razer Synapse:
+
+* [openrazer-win](https://github.com/Ar4ikov/openrazer-win) - a full user-space port for Windows 10/11 with a daemon, CLI, Python API and GUI, covering nearly all devices OpenRazer supports. Device quirks are transpiled from the upstream driver sources, so it tracks upstream device support.
+* [openrazer-win32](https://github.com/CalcProgrammer1/openrazer-win32) - builds the OpenRazer kernel drivers into a Windows DLL, used by [OpenRGB](https://openrgb.org) for Razer device support.
+* [razer_test](https://github.com/z3ntu/razer_test) - an experimental rewrite of OpenRazer that also compiles on Windows. Rough to install and supports a limited number of devices.
+
+These projects are not maintained by the OpenRazer team, and support requests for them should go to their respective repositories.
+
 ---
 
 ## Device Support
