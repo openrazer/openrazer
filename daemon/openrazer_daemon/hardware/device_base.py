@@ -36,7 +36,6 @@ class RazerDevice(DBusService):
     USB_VID: int
     USB_PID: int
     HAS_MATRIX = False
-    DEDICATED_MACRO_KEYS = False
     MATRIX_DIMS: Optional[list[int]] = None
     POLL_RATES: Optional[list[int]] = None
     DPI_MAX: Optional[int] = None
@@ -157,9 +156,6 @@ class RazerDevice(DBusService):
             ('razer.device.misc', 'resumeDevice', self.resume_device, None, None),
             ('razer.device.misc', 'getVidPid', self.get_vid_pid, None, 'ai'),
             ('razer.device.misc', 'getDriverVersion', openrazer_daemon.dbus_services.dbus_methods.version, None, 's'),
-            ('razer.device.misc', 'hasDedicatedMacroKeys', self.dedicated_macro_keys, None, 'b'),
-            # Deprecated API, but kept for backwards compatibility
-            ('razer.device.misc', 'getRazerUrls', self.get_image_json, None, 's'),
 
             ('razer.device.lighting.chroma', 'restoreLastEffect', self.restore_effect, None, None),
         }
@@ -364,15 +360,6 @@ class RazerDevice(DBusService):
         payload.extend(args)
 
         self.notify_observers(tuple(payload))
-
-    def dedicated_macro_keys(self):
-        """
-        Returns if the device has dedicated macro keys
-
-        :return: Macro keys
-        :rtype: bool
-        """
-        return self.DEDICATED_MACRO_KEYS
 
     def restore_dpi_poll_rate(self):
         """
@@ -1119,16 +1106,8 @@ class RazerDevice(DBusService):
         result = [self.USB_VID, self.USB_PID]
         return result
 
-    def get_image_json(self):
-        # Deprecated API, but kept for backwards compatibility
-        return json.dumps({
-            "top_img": self.get_device_image(),
-            "side_img": self.get_device_image(),
-            "perspective_img": self.get_device_image()
-        })
-
-    def get_device_image(self):
-        return self.DEVICE_IMAGE
+    def get_device_image(self) -> str:
+        return self.DEVICE_IMAGE or ""
 
     def load_methods(self):
         """
