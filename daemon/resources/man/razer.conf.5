@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "razer.conf" "5" "2026\-11\-18"
+.TH "razer.conf" "5" "2026\-12\-16"
 .PP
 .SH NAME
 .PP
@@ -30,6 +30,11 @@ The first section in the configuration file is a \fB[General]\fR section.\& This
 \fBverbose_logging\fR \fIbool\fR
 .RS 4
 This flag specifies if the daemon is to output detailed logging information.\& This value acts the same as if \fB\-v\fR or \fB\-\-verbose\fR was passed at the command line.\&
+.PP
+.RE
+\fBripple_fill\fR \fIbool\fR
+.RS 4
+When enabled, each random ripple fills the keys it reaches.\& Where waves overlap, the most recent wave to reach a key determines its colour.\& The keyboard keeps the last colour until the next key press.\& The starting colour is the primary backlight colour, or purple if that colour is black.\& This option defaults to false and does not affect single\-colour ripples.\&
 .PP
 .RE
 .SS STARTUP

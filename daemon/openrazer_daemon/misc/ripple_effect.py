@@ -27,6 +27,8 @@ class RippleEffectThread(threading.Thread):
         self._parent = parent
 
         self._colour = (0, 255, 0)
+        self._background = None
+        self._frame_lock = threading.Lock()
         self._refresh_rate = 0.040
 
         self._shutdown = False
@@ -73,7 +75,7 @@ class RippleEffectThread(threading.Thread):
         """
         return self._parent.key_list
 
-    def enable(self, colour, refresh_rate):
+    def enable(self, colour, refresh_rate, background=None):
         """
         Enable the ripple effect
 
@@ -83,90 +85,72 @@ class RippleEffectThread(threading.Thread):
 
         :param refresh_rate: Refresh rate in seconds
         :type refresh_rate: float
+        :param background: Initial RGB colour for filled ripples, or None for rings
         """
-        if colour[0] is None:
-            self._colour = None
-        else:
-            self._colour = colour
-        self._refresh_rate = refresh_rate
-        self._active = True
+        with self._frame_lock:
+            self._colour = None if colour[0] is None else colour
+            self._background = background
+            self._last_fill = background
+            self._idle = False
+            self._refresh_rate = refresh_rate
+            self._active = True
 
     def disable(self):
-        """
-        Disable the ripple effect
-        """
-        self._active = False
+        """Wait for any pending frame before handing off to another effect."""
+        with self._frame_lock:
+            self._active = False
+            self._background = None
+
+    def render_frame(self, keys, now):
+        """Draw ordinary rings or fill each LED with the newest wave to reach it."""
+        fill = self._background is not None
+        has_logo = (self._rows, self._cols) == (6, 22)
+        expiry = datetime.timedelta(seconds=2)
+        waves = []
+        for end_time, (row, col), colour in keys:
+            radius = (now - (end_time - expiry)).total_seconds() * 24
+            if fill:
+                # A completed wave replaces the background and hides all older waves.
+                far_row = max(row, self._rows - 1 + has_logo - row)
+                far_col = max(col, self._cols - 1 - col)
+                if radius >= math.hypot(far_row, far_col):
+                    self._background = colour
+                    waves.clear()
+                    continue
+            waves.append((row, col, radius, self._colour or colour))
+
+        if fill:
+            if keys:
+                self._last_fill = keys[-1][2]
+            else:
+                # The event list may expire between frames, e.g. during suspend.
+                self._background = self._last_fill
+            waves.reverse()
+
+        for row in range(self._rows):
+            for col in range(self._cols):
+                # The logo at (0, 20) is physically below the keyboard.
+                y, x = (6, 11) if has_logo and (row, col) == (0, 20) else (row, col)
+                pixel = self._background or (0, 0, 0)
+                for key_row, key_col, radius, colour in waves:
+                    distance = math.hypot(key_row - y, key_col - x)
+                    if distance <= radius and (fill or distance >= radius - 2):
+                        pixel = colour
+                        break
+                self._keyboard_grid.set_key_colour(row, col, pixel)
 
     def run(self):
-        """
-        Event loop
-        """
-        # pylint: disable=too-many-nested-blocks,too-many-branches
-        expire_diff = datetime.timedelta(seconds=2)
-
-        # self._parent: RippleManager
-        # self._parent._parent: The device class (e.g. RazerBlackWidowUltimate2013)
-        if self._rows == 6 and self._cols == 22:
-            needslogohandling = True
-            # a virtual 7th row for logo handling
-            self._rows += 1
-        else:
-            needslogohandling = False
-
-        # TODO time execution and then sleep for _refresh_rate - time_taken
+        """Render and submit one frame per refresh interval."""
         while not self._shutdown:
-            if self._active:
-                # Clear keyboard
-                self._keyboard_grid.reset_rows()
-
-                now = datetime.datetime.now()
-
-                radiuses = []
-
-                for expire_time, (key_row, key_col), colour in self.key_list:
-                    event_time = expire_time - expire_diff
-
-                    now_diff = now - event_time
-
-                    # Current radius is based off a time metric
-                    if self._colour is not None:
-                        colour = self._colour
-                    radiuses.append((key_row, key_col, now_diff.total_seconds() * 24, colour))
-
-                # Iterate through the rows
-                for row in range(0, self._rows):
-                    # Iterate through the columns
-                    for col in range(0, self._cols):
-                        # The logo location is physically at (6, 11), logically at (0, 20)
-                        # Skip when we come across the logo location, as the ripple would look wrong
-                        if needslogohandling and row == 0 and col == 20:
-                            continue
-
-                        if needslogohandling and row == 6:
-                            if col != 11:
-                                continue
-
-                            # To account for logo placement
-                            for cirlce_centre_row, circle_centre_col, rad, colour in radiuses:
-                                radius = math.sqrt(math.pow(cirlce_centre_row - row, 2) + math.pow(circle_centre_col - col, 2))
-                                if rad >= radius >= rad - 2:
-                                    # Again, (0, 20) is the logical location of the logo led
-                                    self._keyboard_grid.set_key_colour(0, 20, colour)
-                                    break
-                        else:
-                            for cirlce_centre_row, circle_centre_col, rad, colour in radiuses:
-                                radius = math.sqrt(math.pow(cirlce_centre_row - row, 2) + math.pow(circle_centre_col - col, 2))
-                                if rad >= radius >= rad - 2:
-                                    self._keyboard_grid.set_key_colour(row, col, colour)
-                                    break
-
-                # Set the colors on the device
-                payload = self._keyboard_grid.get_total_binary()
-
-                self._parent.set_rgb_matrix(payload)
-                self._parent.refresh_keyboard()
-
-            # Sleep until the next ripple refresh
+            with self._frame_lock:
+                if self._active:
+                    keys = self.key_list
+                    # A filled matrix stays lit without continuous USB writes.
+                    if keys or not self._idle:
+                        self.render_frame(keys, datetime.datetime.now())
+                        self._parent.set_rgb_matrix(self._keyboard_grid.get_total_binary())
+                        self._parent.refresh_keyboard()
+                        self._idle = self._background is not None and not keys
             time.sleep(self._refresh_rate)
 
 
@@ -181,6 +165,7 @@ class RippleManager(object):
         self._parent.register_observer(self)
 
         self._is_closed = False
+        self._fill = False
 
         self._ripple_thread = RippleEffectThread(self, device_number)
         self._ripple_thread.start()
@@ -229,15 +214,25 @@ class RippleManager(object):
             #  0         1       2             3
             # ('effect', Device, 'effectName', 'effectparams'...)
             # Device is the device the msg originated from (could be parent device)
-            if msg[2] == 'setRipple':
-                # Get (red, green, blue) tuple (args 3:6), and refreshrate arg 6
-                self._parent.key_manager.temp_key_store_state = True
-                self._ripple_thread.enable(msg[3:6], msg[6])
-            else:
-                # Effect other than ripple so stop
-                self._ripple_thread.disable()
+            if msg[2] == 'setBrightness' and self._fill:
+                return
 
-                self._parent.key_manager.temp_key_store_state = False
+            keys = self._parent.key_manager
+            self._ripple_thread.disable()
+            keys.temp_key_store_state = False
+            was_filled = self._fill
+            self._fill = (msg[2] == 'setRipple' and msg[3] is None and
+                          self._parent.config.getboolean('General', 'ripple_fill', fallback=False))
+            background = None
+            if self._fill:
+                background = tuple(self._parent.zone['backlight']['colors'][:3])
+                if not any(background):
+                    background = (128, 0, 255)
+            if was_filled or self._fill:
+                keys.reset_ripples(background)
+            if msg[2] == 'setRipple':
+                keys.temp_key_store_state = True
+                self._ripple_thread.enable(msg[3:6], msg[6], background)
 
     def close(self):
         """
