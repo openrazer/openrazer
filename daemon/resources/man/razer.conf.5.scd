@@ -23,6 +23,9 @@ The first section in the configuration file is a *[General]* section. This secti
 *verbose_logging* _bool_
 	This flag specifies if the daemon is to output detailed logging information. This value acts the same as if *-v* or *--verbose* was passed at the command line.
 
+*ripple_fill* _bool_
+	When enabled, each random ripple fills the keys it reaches. Where waves overlap, the most recent wave to reach a key determines its colour. The keyboard keeps the last colour until the next key press. The starting colour is the primary backlight colour, or purple if that colour is black. This option defaults to false and does not affect single-colour ripples.
+
 ## STARTUP
 
 The *[Startup]* section in the configuration file contains values to be used during startup, for example it can decide if syncing effects will be active when started.

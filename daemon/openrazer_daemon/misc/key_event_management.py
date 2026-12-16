@@ -245,6 +245,12 @@ class KeyboardKeyManager(object):
         if self._should_grab_event_files:
             self.grab_event_files(True)
 
+    def reset_ripples(self, background=None):
+        """Discard waves from the previous mode and seed the next hue."""
+        with self._access_lock:
+            self._temp_key_store.clear()
+            self._last_colour_choice = background
+
     @property
     def temp_key_store(self):
         """
@@ -356,10 +362,11 @@ class KeyboardKeyManager(object):
             else:
                 # Key press
 
-                if self._temp_key_store_active:
-                    colour = random_colour_picker(self._last_colour_choice)
-                    self._last_colour_choice = colour
-                    self._temp_key_store.append((now + self._temp_expire_time, self.KEY_MAP[key_name], colour))
+                with self._access_lock:
+                    if self._temp_key_store_active:
+                        colour = random_colour_picker(self._last_colour_choice)
+                        self._last_colour_choice = colour
+                        self._temp_key_store.append((now + self._temp_expire_time, self.KEY_MAP[key_name], colour))
 
                 if key_name == 'GAMEMODE':
                     self._logger.info("Got game mode combo")
