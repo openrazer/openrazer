@@ -14,6 +14,7 @@ Each event is in the format of
 * unsigned short code
 * signed int value
 """
+import colorsys
 import datetime
 import fcntl
 import logging
@@ -35,33 +36,20 @@ SPIN_SLEEP = 0.01
 
 EVIOCGRAB = 0x40044590
 
-COLOUR_CHOICES = (
-    (255, 0, 0),    # Red
-    (0, 255, 0),    # Green
-    (0, 0, 255),    # Blue
-    (255, 255, 0),  # Yellow
-    (0, 255, 255),  # Cyan
-    (255, 0, 255),  # Magenta
-)
 
+def random_colour_picker(last_choice):
+    """Pick a vivid ripple colour with a distinct hue for each new wave."""
+    if last_choice is None or max(last_choice) == min(last_choice):
+        hue = random.randrange(360)
+    else:
+        # Keep at least 60 degrees between adjacent hues, including across red.
+        previous = round(colorsys.rgb_to_hsv(*last_choice)[0] * 360)
+        hue = (previous + random.randint(60, 300)) % 360
 
-def random_colour_picker(last_choice, iterable):
-    """
-    Chose a random choice but not the last one
-
-    :param last_choice: Last choice
-    :type last_choice: object
-
-    :param iterable: Iterable object
-    :type iterable: iterable
-
-    :return: Choice
-    :rtype: object
-    """
-    result = random.choice(iterable)
-    while result == last_choice:
-        result = random.choice(iterable)
-    return result
+    # Vary saturation while keeping the brightest channel at full intensity.
+    saturation = 1 - random.randrange(64) / 255
+    rgb = colorsys.hsv_to_rgb(hue / 360, saturation, 1)
+    return tuple(round(channel * 255) for channel in rgb)
 
 
 class KeyWatcher(threading.Thread):
@@ -369,7 +357,7 @@ class KeyboardKeyManager(object):
                 # Key press
 
                 if self._temp_key_store_active:
-                    colour = random_colour_picker(self._last_colour_choice, COLOUR_CHOICES)
+                    colour = random_colour_picker(self._last_colour_choice)
                     self._last_colour_choice = colour
                     self._temp_key_store.append((now + self._temp_expire_time, self.KEY_MAP[key_name], colour))
 
@@ -499,7 +487,7 @@ class GamepadKeyManager(KeyboardKeyManager):
             # Key press
 
             if self._temp_key_store_active:
-                colour = random_colour_picker(self._last_colour_choice, COLOUR_CHOICES)
+                colour = random_colour_picker(self._last_colour_choice)
                 self._last_colour_choice = colour
                 self._temp_key_store.append((now + self._temp_expire_time, self.GAMEPAD_KEY_MAPPING[key_name], colour))
 
