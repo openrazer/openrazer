@@ -59,6 +59,7 @@ class RazerDevice(object):
             'reactive_trigger': self._has_feature('razer.device.misc', 'triggerReactive'),
             'hyperpolling_indicator_led': self._has_feature('razer.device.misc', ('getHyperPollingLED', 'setHyperPollingLED')),
             'hyperpolling_multi_indicator_led_modes': self._has_feature('razer.device.misc', ('getHyperPollingMultiLEDModes', 'setHyperPollingMultiLEDModes')),
+            'hyperpolling_pair': self._has_feature('razer.device.misc', ('setHyperPollingPair', 'setHyperPollingUnpair')),
 
             'poll_rate': self._has_feature('razer.device.misc', ('getPollRate', 'setPollRate')),
             'supported_poll_rates': self._has_feature('razer.device.misc', 'getSupportedPollRates'),
@@ -604,6 +605,40 @@ class RazerDevice(object):
             if not all(isinstance(m, int) for m in (mode1, mode2, mode3)):
                 raise ValueError("Modes must be integers")
             self._dbus_interfaces['device'].setHyperPollingMultiLEDModes(mode1, mode2, mode3)
+        else:
+            raise NotImplementedError()
+
+    def set_hyperpolling_pair(self, pid: str) -> None:
+        """
+        Pair a wireless device with the hyperpolling wireless dongle or dock
+
+        :param pid: Product ID of the wireless device (e.g. "0x00CD")
+        :type pid: str
+
+        :raises NotImplementedError: If function is not supported
+        :raises ValueError: If pid is not a string
+        """
+        if self.has('hyperpolling_pair'):
+            if not isinstance(pid, str):
+                raise ValueError("PID is not a string: {0}".format(pid))
+            self._dbus_interfaces['device'].setHyperPollingPair(pid)
+        else:
+            raise NotImplementedError()
+
+    def set_hyperpolling_unpair(self, pid: str) -> None:
+        """
+        Unpair a wireless device from the hyperpolling wireless dongle or dock
+
+        :param pid: Product ID of the wireless device (e.g. "0x00CD")
+        :type pid: str
+
+        :raises NotImplementedError: If function is not supported
+        :raises ValueError: If pid is not a string
+        """
+        if self.has('hyperpolling_pair'):
+            if not isinstance(pid, str):
+                raise ValueError("PID is not a string: {0}".format(pid))
+            self._dbus_interfaces['device'].setHyperPollingUnpair(pid)
         else:
             raise NotImplementedError()
 
