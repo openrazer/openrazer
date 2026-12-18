@@ -1968,7 +1968,13 @@ class RazerBlade142021(_RippleKeyboard):
                'set_reactive_effect', 'set_none_effect', 'set_breath_random_effect', 'set_breath_single_effect',
                'set_breath_dual_effect', 'set_custom_effect', 'set_key_row',
                'set_starlight_random_effect', 'set_starlight_single_effect', 'set_starlight_dual_effect',
-               'set_ripple_effect', 'set_ripple_effect_random_colour']
+               'set_ripple_effect', 'set_ripple_effect_random_colour',
+               'get_fan_count', 'get_fan_speeds', 'get_fan_targets', 'set_fan_target', 'get_fan_target_range',
+               'get_fan_mode', 'set_fan_mode']
+
+    # Laptop fans (kernel hwmon device "razer_blade")
+    FAN_COUNT = 2
+    FAN_RPM_RANGE = (3300, 5400)
 
     DEVICE_IMAGE = "https://assets2.razerzone.com/images/og-image/razer-blade-14-og-image-1200x630.jpg"
 
