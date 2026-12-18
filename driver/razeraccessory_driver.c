@@ -2514,6 +2514,50 @@ static ssize_t razer_attr_write_hyperpolling_wireless_dongle_unpair(struct devic
 }
 
 /**
+ * Read device file "hyperpolling_wireless_dongle_paired_pids"
+ *
+ * Returns newline-separated 4-digit hex PIDs (e.g. "0x00CD\n") for each
+ * paired wireless device, or an empty string if none are paired.
+ *
+ * Each 3-byte slot in the 0x00:0xBF response is [connected, pid_hi, pid_lo],
+ * where connected is 0x01 when active and 0x00 when asleep/disconnected,
+ * while an unpaired slot reports PID 0xFFFF.
+ */
+static ssize_t razer_attr_read_hyperpolling_wireless_dongle_paired_pids(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_accessory_device *device = dev_get_drvdata(dev);
+    struct razer_report request = razer_chroma_misc_get_hyperpolling_wireless_dongle_paired_pids();
+    struct razer_report response = {0};
+    unsigned char slot_count, max_slots, i;
+    char out[256];
+    size_t len = 0;
+    int err;
+
+    request.transaction_id.id = 0xFF;
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    if (response.data_size < 1)
+        return 0;
+
+    max_slots = (min_t(unsigned char, response.data_size, sizeof(response.arguments)) - 1) / 3;
+    slot_count = min_t(unsigned char, response.arguments[0], max_slots);
+
+    out[0] = '\0';
+    for (i = 0; i < slot_count; i++) {
+        unsigned char offset = 1 + i * 3;
+        unsigned short pid = (response.arguments[offset + 1] << 8) | response.arguments[offset + 2];
+
+        if (pid != 0x0000 && pid != 0xFFFF)
+            len += scnprintf(out + len, sizeof(out) - len, "0x%04X\n", pid);
+    }
+
+    return sysfs_emit(buf, "%s", out);
+}
+
+/**
  * Set up the device driver files
 
  *
@@ -2581,6 +2625,7 @@ static DEVICE_ATTR(is_mug_present,                          0440, razer_attr_rea
 
 static DEVICE_ATTR(hyperpolling_wireless_dongle_pair,       0220, NULL,                                           razer_attr_write_hyperpolling_wireless_dongle_pair);
 static DEVICE_ATTR(hyperpolling_wireless_dongle_unpair,     0220, NULL,                                           razer_attr_write_hyperpolling_wireless_dongle_unpair);
+static DEVICE_ATTR(hyperpolling_wireless_dongle_paired_pids, 0440, razer_attr_read_hyperpolling_wireless_dongle_paired_pids, NULL);
 
 static void razer_accessory_init(struct razer_accessory_device *dev, struct usb_interface *intf, struct hid_device *hdev)
 {
@@ -2926,6 +2971,12 @@ static int razer_accessory_probe(struct hid_device *hdev, const struct hid_devic
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_paired_pids);
+            break;
+        }
+
+        switch(usb_dev->descriptor.idProduct) {
         case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
         // Needs to be in "Normal" mode for idle effects to function properly
         case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
@@ -3170,6 +3221,12 @@ static void razer_accessory_disconnect(struct hid_device *hdev)
         case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
             device_remove_file(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_pair);
             device_remove_file(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_unpair);
+            break;
+        }
+
+        switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
+            device_remove_file(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_paired_pids);
             break;
         }
     }

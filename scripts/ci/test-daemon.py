@@ -131,6 +131,7 @@ def test_sysfs_consistency(d):
     check_sysfs("hyperpolling_multi_indicator_led_modes", "hyperpolling_wireless_dongle_multi_indicator_led_modes")
     check_sysfs("hyperpolling_pair", "hyperpolling_wireless_dongle_pair")
     check_sysfs("hyperpolling_pair", "hyperpolling_wireless_dongle_unpair")
+    check_sysfs("hyperpolling_paired_devices", "hyperpolling_wireless_dongle_paired_pids")
 
     for prefix in ["logo", "scroll", "left", "right", "charging", "fast_charging", "fully_charged"]:
         check_sysfs(f"lighting_{prefix}_brightness", f"{prefix}_led_brightness")
