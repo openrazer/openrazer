@@ -59,6 +59,8 @@ class RazerDevice(object):
             'reactive_trigger': self._has_feature('razer.device.misc', 'triggerReactive'),
             'hyperpolling_indicator_led': self._has_feature('razer.device.misc', ('getHyperPollingLED', 'setHyperPollingLED')),
             'hyperpolling_multi_indicator_led_modes': self._has_feature('razer.device.misc', ('getHyperPollingMultiLEDModes', 'setHyperPollingMultiLEDModes')),
+            'hyperpolling_pair': self._has_feature('razer.device.misc', ('setHyperPollingPair', 'setHyperPollingUnpair')),
+            'hyperpolling_paired_devices': self._has_feature('razer.device.misc', 'getHyperPollingPairedDevices'),
 
             'poll_rate': self._has_feature('razer.device.misc', ('getPollRate', 'setPollRate')),
             'supported_poll_rates': self._has_feature('razer.device.misc', 'getSupportedPollRates'),
@@ -604,6 +606,54 @@ class RazerDevice(object):
             if not all(isinstance(m, int) for m in (mode1, mode2, mode3)):
                 raise ValueError("Modes must be integers")
             self._dbus_interfaces['device'].setHyperPollingMultiLEDModes(mode1, mode2, mode3)
+        else:
+            raise NotImplementedError()
+
+    def set_hyperpolling_pair(self, pid: str) -> None:
+        """
+        Pair a wireless device with the hyperpolling wireless dongle or dock
+
+        :param pid: Product ID of the wireless device (e.g. "0x00CD")
+        :type pid: str
+
+        :raises NotImplementedError: If function is not supported
+        :raises ValueError: If pid is not a string
+        """
+        if self.has('hyperpolling_pair'):
+            if not isinstance(pid, str):
+                raise ValueError("PID is not a string: {0}".format(pid))
+            self._dbus_interfaces['device'].setHyperPollingPair(pid)
+        else:
+            raise NotImplementedError()
+
+    def set_hyperpolling_unpair(self, pid: str) -> None:
+        """
+        Unpair a wireless device from the hyperpolling wireless dongle or dock
+
+        :param pid: Product ID of the wireless device (e.g. "0x00CD")
+        :type pid: str
+
+        :raises NotImplementedError: If function is not supported
+        :raises ValueError: If pid is not a string
+        """
+        if self.has('hyperpolling_pair'):
+            if not isinstance(pid, str):
+                raise ValueError("PID is not a string: {0}".format(pid))
+            self._dbus_interfaces['device'].setHyperPollingUnpair(pid)
+        else:
+            raise NotImplementedError()
+
+    def get_hyperpolling_paired_devices(self) -> list[str]:
+        """
+        Get currently paired wireless device PIDs from the hyperpolling wireless dongle or dock
+
+        :return: List of paired device PID strings (e.g. ["0x00CD"])
+        :rtype: list[str]
+
+        :raises NotImplementedError: If function is not supported
+        """
+        if self.has('hyperpolling_paired_devices'):
+            return [str(pid) for pid in self._dbus_interfaces['device'].getHyperPollingPairedDevices()]
         else:
             raise NotImplementedError()
 

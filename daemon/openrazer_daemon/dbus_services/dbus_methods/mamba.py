@@ -416,6 +416,22 @@ def set_hyperpolling_wireless_dongle_unpair(self, pid):
         driver_file.write(pid)
 
 
+@endpoint('razer.device.misc', 'getHyperPollingPairedDevices', out_sig='as')
+def get_hyperpolling_wireless_dongle_paired_pids(self):
+    """
+    Get currently paired wireless device PIDs from the dongle or dock
+
+    :return: List of paired device PID strings (e.g. ['0x00CD'])
+    :rtype: list of str
+    """
+    self.logger.debug("DBus call get_hyperpolling_wireless_dongle_paired_pids")
+
+    driver_path = self.get_driver_path('hyperpolling_wireless_dongle_paired_pids')
+
+    with open(driver_path, 'r') as driver_file:
+        return [line.strip() for line in driver_file.read().splitlines() if line.strip()]
+
+
 @endpoint('razer.device.misc', 'getHyperPollingMultiLEDModes', out_sig='ay')
 def get_hyperpolling_wireless_dongle_multi_indicator_led_modes(self):
     """
