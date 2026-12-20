@@ -606,11 +606,18 @@ class RazerDaemon(DBusService):
 
     def _collecting_udev_method(self, device):
         time.sleep(2)  # delay to let udev add all devices that we want
-        # Sort the devices
-        self._collecting_udev_devices.sort(key=lambda x: x.sys_path, reverse=True)
-        for d in self._collecting_udev_devices:
-            self._add_device(d)
-        self._collecting_udev = False
+        try:
+            # Sort the devices
+            self._collecting_udev_devices.sort(key=lambda x: x.sys_path, reverse=True)
+            for d in self._collecting_udev_devices:
+                try:
+                    self._add_device(d)
+                except OSError as e:
+                    # A device unplugged during the delay has no sysfs files left
+                    self.logger.warning("Couldn't add %s: %s", d.sys_name, e)
+        finally:
+            # Left set, every later device would only be queued, never added
+            self._collecting_udev = False
 
     def run(self):
         """
