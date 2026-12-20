@@ -471,14 +471,25 @@ static int __must_check razer_send_payload(struct razer_kbd_device *device, stru
             goto retry;
         }
 
-        /* Check the packet number, class and command are the same */
-        if (response->remaining_packets != request->remaining_packets ||
+        /*
+         * Check the packet number, class and command are the same. A mouse can
+         * be paired to this receiver too, and its answer to the same command
+         * differs only in the transaction id.
+         */
+        if ((device->usb_pid == USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS &&
+             response->transaction_id.id != request->transaction_id.id) ||
+            response->remaining_packets != request->remaining_packets ||
             response->command_class != request->command_class ||
             response->command_id.id != request->command_id.id) {
             print_erroneous_report(device->hdev, response, "Response doesn't match request");
             err = -EINVAL;
             goto retry;
         }
+
+        /* On a shared receiver 'busy' comes without data while the mouse is asked */
+        if (device->usb_pid == USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS &&
+            response->status == RAZER_CMD_BUSY && retry > 1)
+            goto retry;
 
         /* Some commands respond with 'busy' but succeed. Treat it as success. */
         if (response->status == RAZER_CMD_SUCCESSFUL ||
