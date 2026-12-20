@@ -1505,6 +1505,9 @@ class RazerDeathStalkerV2ProTKLWireless(RazerDeathStalkerV2ProTKLWired):
     """
     USB_PID = 0x0296
     EVENT_FILE_REGEX = re.compile(r'.*DSV2Pro_TKL_000000000000-if01-event-mouse')
+    METHODS = RazerDeathStalkerV2ProTKLWired.METHODS + [
+        'set_hyperpolling_wireless_dongle_pair', 'set_hyperpolling_wireless_dongle_unpair',
+        'get_hyperpolling_wireless_dongle_paired_pids']
 
 
 class RazerBlackWidowChromaOverwatch(_RippleKeyboard):
