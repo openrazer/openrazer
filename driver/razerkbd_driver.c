@@ -3037,8 +3037,13 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
     return count;
 }
 
-/**
- * Send a payload, resending while the device reports it is busy
+/*
+ * razer_send_payload() treats a BUSY reply as success. On the Blade 16 (2024)
+ * a custom-frame row that is answered BUSY is applied, but the next row sent
+ * straight after it can be silently dropped (seen on camera: the bottom row
+ * kept its old colour). Custom-frame rows are idempotent, so resending the
+ * BUSY one after a short pause both confirms it and gives the firmware time
+ * to catch up before the next row.
  */
 static int razer_send_payload_busy_retry(struct razer_kbd_device *device, struct razer_report *request, struct razer_report *response)
 {
@@ -3051,31 +3056,36 @@ static int razer_send_payload_busy_retry(struct razer_kbd_device *device, struct
             return err;
         if (response->status != RAZER_CMD_BUSY)
             break;
+        hid_dbg(device->hdev, "busy, resending (attempt %d)\n", attempt + 1);
         usleep_range(900, 1100);
     }
 
     return 0;
 }
 
-/**
- * Set a static colour by filling the key matrix with a custom frame
+/*
+ * Some Blade laptops (Blade 16 2023 / 2024) accept the standard and extended
+ * static effect commands but always render Razer green, ignoring the RGB
+ * payload. Breathing, reactive and custom-frame effects honour colours on the
+ * same firmware, so render static by filling the whole matrix with one colour.
  */
-static int razer_blade_16_2024_set_static(struct razer_kbd_device *device, struct razer_rgb *color)
+static int razer_set_static_via_custom_frame(struct razer_kbd_device *device, const struct razer_rgb *color,
+        unsigned char rows, unsigned char columns)
 {
+    struct razer_rgb row_rgb[RAZER_STATIC_CUSTOM_FRAME_MAX_COLUMNS];
     struct razer_report request = {0};
     struct razer_report response = {0};
-    unsigned char row_data[RAZER_BLADE_16_2024_MATRIX_COLUMNS * 3] = {0};
-    unsigned char row, column;
+    unsigned char row, col;
     int err;
 
-    for (column = 0; column < RAZER_BLADE_16_2024_MATRIX_COLUMNS; column++) {
-        row_data[column * 3] = color->r;
-        row_data[column * 3 + 1] = color->g;
-        row_data[column * 3 + 2] = color->b;
-    }
+    if (columns > ARRAY_SIZE(row_rgb))
+        return -EINVAL;
 
-    for (row = 0; row < RAZER_BLADE_16_2024_MATRIX_ROWS; row++) {
-        request = razer_chroma_standard_matrix_set_custom_frame(row, 0, RAZER_BLADE_16_2024_MATRIX_COLUMNS - 1, row_data);
+    for (col = 0; col < columns; col++)
+        row_rgb[col] = *color;
+
+    for (row = 0; row < rows; row++) {
+        request = razer_chroma_standard_matrix_set_custom_frame(row, 0, columns - 1, (unsigned char *)row_rgb);
         request.transaction_id.id = 0xFF;
         err = razer_send_payload_busy_retry(device, &request, &response);
         if (err)
@@ -3122,12 +3132,13 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct 
             return err;
         break;
 
+    case USB_DEVICE_ID_RAZER_BLADE_16_2023:
     case USB_DEVICE_ID_RAZER_BLADE_16_2024:
         if (count != 3) {
             dev_warn(dev, "razerkbd: Static mode only accepts RGB (3byte)\n");
             return -EINVAL;
         }
-        err = razer_blade_16_2024_set_static(device, (struct razer_rgb *)&buf[0]);
+        err = razer_set_static_via_custom_frame(device, (const struct razer_rgb *)buf, 6, 16);
         if (err)
             return err;
         break;
@@ -3181,7 +3192,6 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct 
     case USB_DEVICE_ID_RAZER_BLADE_15_ADV_EARLY_2022:
     case USB_DEVICE_ID_RAZER_BLADE_14_2023:
     case USB_DEVICE_ID_RAZER_BLADE_15_2023:
-    case USB_DEVICE_ID_RAZER_BLADE_16_2023:
     case USB_DEVICE_ID_RAZER_BLADE_16_2026:
     case USB_DEVICE_ID_RAZER_BLADE_16_2025:
     case USB_DEVICE_ID_RAZER_BLADE_18_2023:

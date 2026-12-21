@@ -136,9 +136,8 @@
 #define USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ 0x02EA
 #define USB_DEVICE_ID_RAZER_BLACKWIDOW_V3_TK 0x0A24
 
-/* Razer Blade 16 (2024) key matrix dimensions */
-#define RAZER_BLADE_16_2024_MATRIX_ROWS 6
-#define RAZER_BLADE_16_2024_MATRIX_COLUMNS 16
+/* Widest matrix row razer_set_static_via_custom_frame() can fill */
+#define RAZER_STATIC_CUSTOM_FRAME_MAX_COLUMNS 22
 
 /* How many times to resend a report while the device is busy */
 #define RAZER_BUSY_RETRIES 5
