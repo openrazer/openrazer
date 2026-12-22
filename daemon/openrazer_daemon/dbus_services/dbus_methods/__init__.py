@@ -4,6 +4,8 @@
 All of these effects will be DBus methods
 """
 
+import types
+
 # pylint: disable=wildcard-import
 from openrazer_daemon.dbus_services.dbus_methods.all import *
 from openrazer_daemon.dbus_services.dbus_methods.chroma_keyboard import *
@@ -19,3 +21,11 @@ from openrazer_daemon.dbus_services.dbus_methods.accessory import *
 from openrazer_daemon.dbus_services.dbus_methods.charging_pad_chroma import *
 from openrazer_daemon.dbus_services.dbus_methods.mouse_scroll_wheel import *
 from openrazer_daemon.dbus_services.dbus_methods.argb_controller import *
+
+
+def endpoints_by_feature():
+    """
+    Every D-Bus endpoint, keyed by the feature name that device classes list in METHODS.
+    """
+    return {name: function for name, function in globals().items()
+            if isinstance(function, types.FunctionType) and getattr(function, 'endpoint', False)}
