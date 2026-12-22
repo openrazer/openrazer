@@ -1950,6 +1950,8 @@ class RazerNagaV2HyperSpeedReceiver(__RazerDevice):
 
     USB_VID = 0x1532
     USB_PID = 0x00B4
+    BLUETOOTH_PID = 0x00B5
+    BLUETOOTH_NAME = 'Razer Naga V2 HyperSpeed (Bluetooth)'
     HAS_MATRIX = False
     METHODS = ['get_device_type_mouse', 'max_dpi', 'get_dpi_xy', 'set_dpi_xy', 'get_dpi_stages', 'set_dpi_stages',
                'get_poll_rate', 'set_poll_rate',

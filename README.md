@@ -184,6 +184,7 @@ This will output something similar to this:
 ### Mice
 | Device                                                        | USB VID:PID |
 | ------------------------------------------------------------- | ----------- |
+| Razer Naga V2 HyperSpeed (Bluetooth)                          |  068E:00B5  |
 | Razer Orochi 2011                                             |  1532:0013  |
 | Razer Naga                                                    |  1532:0015  |
 | Razer DeathAdder 3.5G                                         |  1532:0016  |
