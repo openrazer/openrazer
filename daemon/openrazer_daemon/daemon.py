@@ -25,6 +25,9 @@ import json
 import threading
 
 import openrazer_daemon.hardware
+from openrazer_daemon.bluetooth.bluez_monitor import BluetoothMouseMonitor
+from openrazer_daemon.bluetooth.mouse import bluetooth_models, bluetooth_mouse_class
+from openrazer_daemon.bluetooth.vendor_protocol import CommandRejected
 from openrazer_daemon.dbus_services.service import DBusService
 from openrazer_daemon.device import DeviceCollection
 from openrazer_daemon.misc.screensaver_monitor import ScreensaverMonitor
@@ -118,6 +121,8 @@ class RazerDaemon(DBusService):
 
         self._razer_devices = DeviceCollection()
         self._load_devices(first_run=True)
+        if self._test_dir is None:
+            self._bluetooth_mouse_monitor = BluetoothMouseMonitor(bluetooth_models(self._device_classes), self._add_bluetooth_mouse, self._remove_device)
 
         # Add DBus methods
         methods = {
@@ -368,6 +373,7 @@ class RazerDaemon(DBusService):
 
     def supported_devices(self):
         result = {cls.__name__: (cls.USB_VID, cls.USB_PID) for cls in self._device_classes}
+        result.update({bluetooth_mouse_class(model).__name__: identity for identity, model in bluetooth_models(self._device_classes).items()})
 
         return json.dumps(result)
 
@@ -559,11 +565,22 @@ class RazerDaemon(DBusService):
                             d.dbus.additional_interfaces.append(sys_path)
                             return
 
+    def _add_bluetooth_mouse(self, device_path, model, channel):
+        try:
+            mouse = bluetooth_mouse_class(model)(channel, self._config, driver_version=__version__)
+        except (OSError, CommandRejected) as error:
+            self.logger.warning('Cannot set up %s: %s', model.BLUETOOTH_NAME, error)
+            channel.close()
+            return
+        self.logger.info('Found Bluetooth mouse: %s', model.BLUETOOTH_NAME)
+        self._razer_devices.add(device_path, mouse.serial, mouse)
+        self.device_added()
+
     def _remove_device(self, device_id):
         """
         Remove a device that was unplugged or disconnected
 
-        :param device_id: udev sys name
+        :param device_id: udev sys name or BlueZ device path
         :type device_id: str
         """
         try:

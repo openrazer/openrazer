@@ -34,6 +34,8 @@ class RazerDevice(DBusService):
 
     USB_VID: int
     USB_PID: int
+    BLUETOOTH_PID: Optional[int] = None
+    BLUETOOTH_NAME: Optional[str] = None
     HAS_MATRIX = False
     MATRIX_DIMS: Optional[list[int]] = None
     POLL_RATES: Optional[list[int]] = None
