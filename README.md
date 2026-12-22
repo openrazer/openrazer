@@ -171,6 +171,7 @@ This will output something similar to this:
 | Razer Blade 18 (2025)                                         |  1532:02C7  |
 | Razer Joro                                                    |  1532:02CD  |
 | Razer Huntsman V3 Pro 8KHz                                    |  1532:02CF  |
+| Razer Huntsman V3 Pro Tenkeyless 8KHz                         |  1532:02D0  |
 | Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wireless) |  1532:02D2  |
 | Razer BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wired) |  1532:02D4  |
 | Razer BlackWidow V4 Tenkeyless HyperSpeed (Wireless)          |  1532:02D5  |
