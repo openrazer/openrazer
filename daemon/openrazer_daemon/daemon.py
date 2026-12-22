@@ -559,15 +559,13 @@ class RazerDaemon(DBusService):
                             d.dbus.additional_interfaces.append(sys_path)
                             return
 
-    def _remove_device(self, device):
+    def _remove_device(self, device_id):
         """
-        Remove device event from udev
+        Remove a device that was unplugged or disconnected
 
-        :param device: Udev Device
-        :type device: pyudev.device._device.Device
+        :param device_id: udev sys name
+        :type device_id: str
         """
-        device_id = device.sys_name
-
         try:
             device = self._razer_devices[device_id]
 
@@ -602,7 +600,7 @@ class RazerDaemon(DBusService):
                 t = threading.Thread(target=self._collecting_udev_method, args=(device,))
                 t.start()
         elif device.action == 'remove':
-            self._remove_device(device)
+            self._remove_device(device.sys_name)
 
     def _collecting_udev_method(self, device):
         time.sleep(2)  # delay to let udev add all devices that we want
