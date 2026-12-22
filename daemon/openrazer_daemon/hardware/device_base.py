@@ -6,7 +6,6 @@ Hardware base class
 import configparser
 import re
 import os
-import types
 import inspect
 import logging
 import time
@@ -1111,12 +1110,7 @@ class RazerDevice(DBusService):
 
         Goes through the list in self.methods_internal and self.METHODS and loads each effect and adds it to DBus
         """
-        available_functions = {}
-        methods = dir(openrazer_daemon.dbus_services.dbus_methods)
-        for method in methods:
-            potential_function = getattr(openrazer_daemon.dbus_services.dbus_methods, method)
-            if isinstance(potential_function, types.FunctionType) and hasattr(potential_function, 'endpoint') and potential_function.endpoint:
-                available_functions[potential_function.__name__] = potential_function
+        available_functions = openrazer_daemon.dbus_services.dbus_methods.endpoints_by_feature()
 
         self.methods_internal.extend(self.METHODS)
         for method_name in self.methods_internal:
