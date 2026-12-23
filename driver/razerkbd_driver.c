@@ -366,6 +366,7 @@ static void razer_get_report_params(struct usb_device *usb_dev, uint *report_ind
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         *report_index = 0x03;
         *response_index = 0x03;
         *wait = RAZER_BLACKWIDOW_CHROMA_WAIT_US;
@@ -575,6 +576,7 @@ static int razer_set_device_mode(struct razer_kbd_device *device, unsigned char 
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_TENKEYLESS_HYPERSPEED_WIRED:
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_V4_LOW_PROFILE_TENKEYLESS_HYPERSPEED_WIRED:
     case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request.transaction_id.id = 0x1F;
         break;
 
@@ -715,6 +717,7 @@ static unsigned char razer_get_active_varstore(struct razer_kbd_device *device)
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request.transaction_id.id = 0x1F;
         break;
     default:
@@ -1497,6 +1500,10 @@ static ssize_t razer_attr_read_device_type(struct device *dev, struct device_att
 
     case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
         device_type = "Razer Tartarus Pro";
+        break;
+
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
+        device_type = "Razer Tartarus V2 Pro";
         break;
 
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_OVERWATCH:
@@ -2384,6 +2391,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request = razer_chroma_extended_matrix_effect_none(razer_get_active_varstore(device), BACKLIGHT_LED);
         request.transaction_id.id = 0x1F;
         break;
@@ -2569,6 +2577,7 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request = razer_chroma_extended_matrix_effect_wave(razer_get_active_varstore(device), BACKLIGHT_LED, direction);
         request.transaction_id.id = 0x1F;
         break;
@@ -2752,6 +2761,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request = razer_chroma_extended_matrix_effect_spectrum(razer_get_active_varstore(device), BACKLIGHT_LED);
         request.transaction_id.id = 0x1F;
         break;
@@ -2934,6 +2944,7 @@ static ssize_t razer_attr_write_matrix_effect_reactive(struct device *dev, struc
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request = razer_chroma_extended_matrix_effect_reactive(razer_get_active_varstore(device), BACKLIGHT_LED, speed, (struct razer_rgb*)&buf[1]);
         request.transaction_id.id = 0x1F;
         break;
@@ -3214,6 +3225,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct 
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         if (count != 3) {
             dev_warn(dev, "razerkbd: Static mode only accepts RGB (3byte)\n");
             return -EINVAL;
@@ -3379,6 +3391,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         if (count == 7) {
             request = razer_chroma_extended_matrix_effect_starlight_dual(razer_get_active_varstore(device), BACKLIGHT_LED, buf[0], (struct razer_rgb*)&buf[1], (struct razer_rgb*)&buf[4]);
         } else if(count == 4) {
@@ -3704,6 +3717,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct 
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         if (count == 3) { // Single colour mode
             request = razer_chroma_extended_matrix_effect_breathing_single(razer_get_active_varstore(device), BACKLIGHT_LED, (struct razer_rgb*)&buf[0]);
         } else if (count == 6) { // Dual colour mode
@@ -3986,6 +4000,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct 
 
     case USB_DEVICE_ID_RAZER_TARTARUS_V2:
     case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
     case USB_DEVICE_ID_RAZER_BLACKWIDOW_ELITE:
     case USB_DEVICE_ID_RAZER_CYNOSA_V2:
     case USB_DEVICE_ID_RAZER_ORNATA_V2:
@@ -4245,6 +4260,7 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_8KHZ:
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_HE_MAGNETIC_TKL_8KHZ:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request = razer_chroma_extended_matrix_brightness(razer_get_active_varstore(device), BACKLIGHT_LED, brightness);
         request.transaction_id.id = 0x1F;
         break;
@@ -4424,6 +4440,7 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
         break;
 
     case USB_DEVICE_ID_RAZER_HUNTSMAN_V3_PRO_TKL:
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         request = razer_chroma_extended_matrix_get_brightness(razer_get_active_varstore(device), BACKLIGHT_LED);
         request.transaction_id.id = 0x1F;
         break;
@@ -4667,6 +4684,7 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
 
         case USB_DEVICE_ID_RAZER_TARTARUS_V2:
         case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
+        case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
         case USB_DEVICE_ID_RAZER_BLACKWIDOW_ELITE:
         case USB_DEVICE_ID_RAZER_CYNOSA_V2:
         case USB_DEVICE_ID_RAZER_ORNATA_V2:
@@ -5568,6 +5586,8 @@ static void razer_kbd_init(struct razer_kbd_device *dev, struct hid_device *hdev
  */
 static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *id)
 {
+    unsigned char expected_protocol = USB_INTERFACE_PROTOCOL_MOUSE;
+    int expected_interface = -1;
     struct usb_interface *intf;
     struct usb_device *usb_dev;
     struct razer_kbd_device *dev = NULL;
@@ -5601,8 +5621,18 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
     // Init data
     razer_kbd_init(dev, hdev);
 
+    switch(usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
+        // No mouse interface. Interfaces 1, 3 and 4 all report protocol 0,
+        // and only interface 3 answers the 90 byte feature report.
+        expected_protocol = 0;
+        expected_interface = 3;
+        break;
+    }
+
     // Other interfaces are actual key-emitting devices
-    if(intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE) {
+    if(dev->usb_interface_protocol == expected_protocol &&
+       (expected_interface < 0 || intf->cur_altsetting->desc.bInterfaceNumber == expected_interface)) {
         // If the currently bound device is the control (mouse) interface
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_version);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_firmware_version);                      // Get the firmware version
@@ -5968,6 +5998,7 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
             break;
 
         case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
+        case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_custom);          // Custom effect
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_reactive);        // Reactive effect
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_custom_frame);           // Set LED matrix
@@ -6118,8 +6149,10 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
 
         // Set device to regular mode, not driver mode
         // When the daemon discovers the device it will instruct it to enter driver mode
-        // Tartarus Pro resets when it receives this command
-        if (usb_dev->descriptor.idProduct != USB_DEVICE_ID_RAZER_TARTARUS_PRO) {
+        // Tartarus Pro resets when it receives this command. The Tartarus V2
+        // Pro starts in normal mode and is left alone the same way.
+        if (usb_dev->descriptor.idProduct != USB_DEVICE_ID_RAZER_TARTARUS_PRO &&
+            usb_dev->descriptor.idProduct != USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO) {
             err = razer_set_device_mode(dev, 0x00, 0x00);
             if (err)
                 goto exit_free;
@@ -6167,11 +6200,21 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
     struct razer_kbd_device *dev;
     struct usb_interface *intf = to_usb_interface(hdev->dev.parent);
     struct usb_device *usb_dev = interface_to_usbdev(intf);
+    unsigned char expected_protocol = USB_INTERFACE_PROTOCOL_MOUSE;
+    int expected_interface = -1;
 
     dev = hid_get_drvdata(hdev);
 
+    switch(usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
+        expected_protocol = 0;
+        expected_interface = 3;
+        break;
+    }
+
     // Other interfaces are actual key-emitting devices
-    if(intf->cur_altsetting->desc.bInterfaceProtocol == USB_INTERFACE_PROTOCOL_MOUSE) {
+    if(dev->usb_interface_protocol == expected_protocol &&
+       (expected_interface < 0 || intf->cur_altsetting->desc.bInterfaceNumber == expected_interface)) {
         // If the currently bound device is the control (mouse) interface
         device_remove_file(&hdev->dev, &dev_attr_version);
         device_remove_file(&hdev->dev, &dev_attr_firmware_version);                      // Get the firmware version
@@ -6537,6 +6580,7 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
             break;
 
         case USB_DEVICE_ID_RAZER_TARTARUS_PRO:
+        case USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO:
             device_remove_file(&hdev->dev, &dev_attr_matrix_effect_custom);          // Custom effect
             device_remove_file(&hdev->dev, &dev_attr_matrix_effect_reactive);        // Reactive effect
             device_remove_file(&hdev->dev, &dev_attr_matrix_custom_frame);           // Set LED matrix
@@ -6751,6 +6795,7 @@ static const struct hid_device_id razer_devices[] = {
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_TARTARUS_CHROMA) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_TARTARUS_V2) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_TARTARUS_PRO) },
+    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_TARTARUS_V2_PRO) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHSTALKER_ESSENTIAL) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_DEATHSTALKER_EXPERT) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_BLACKWIDOW_CHROMA) },
