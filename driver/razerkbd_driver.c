@@ -229,6 +229,7 @@ static const struct razer_key_translation chroma_keys_9[] = {
     { 0 }
 };
 
+
 // Razer Joro - Fn row maps directly to the printed media functions
 static const struct razer_key_translation chroma_keys_joro[] = {
     { KEY_F5,  KEY_MUTE },
@@ -6707,6 +6708,12 @@ static void razer_setup_key_bits(struct input_dev *input)
     __set_bit(RAZER_GAME_KEY, input->keybit);
     __set_bit(RAZER_BRIGHTNESS_DOWN, input->keybit);
     __set_bit(RAZER_BRIGHTNESS_UP, input->keybit);
+
+    // Media keys
+    __set_bit(KEY_PREVIOUSSONG, input->keybit);
+    __set_bit(KEY_PLAYPAUSE, input->keybit);
+    __set_bit(KEY_NEXTSONG, input->keybit);
+    __set_bit(KEY_MUTE, input->keybit);
 }
 
 /**
