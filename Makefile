@@ -111,6 +111,12 @@ udev_install:
 	install -m 644 -v -D install_files/udev/99-razer.rules $(DESTDIR)$(UDEV_PREFIX)/lib/udev/rules.d/99-razer.rules
 	install -m 755 -v -D install_files/udev/razer_mount $(DESTDIR)$(UDEV_PREFIX)/lib/udev/razer_mount
 
+receiver_install:
+	@echo -e "\n::\033[34m Installing OpenRazer shared receiver service\033[0m"
+	@echo "====================================================="
+	install -m 755 -v -D receiver/openrazer_receiver.py $(DESTDIR)$(PREFIX)/lib/openrazer/openrazer_receiver.py
+	install -m 644 -v -D receiver/openrazer-receiver.service $(DESTDIR)$(PREFIX)/lib/systemd/system/openrazer-receiver.service
+
 appstream_install:
 	@echo -e "\n::\033[34m Installing OpenRazer AppStream metadata\033[0m"
 	@echo "====================================================="

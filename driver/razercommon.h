@@ -153,6 +153,8 @@ int razer_send_argb_msg(struct hid_device *hdev, unsigned char channel, size_t s
 unsigned char razer_calculate_crc(struct razer_report *report);
 struct razer_report get_razer_report(unsigned char command_class, unsigned char command_id, unsigned char data_size);
 void print_erroneous_report(struct hid_device *hdev, struct razer_report* report, const char *message);
+bool razer_can_bind(struct hid_device *hdev);
+extern const struct kernel_param_ops razer_virtual_phys_ops;
 
 /* Borrowed from drivers/hid/usbhid/usbhid.h */
 #define	hid_to_usb_dev(hid_dev) \

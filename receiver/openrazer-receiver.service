@@ -1,0 +1,27 @@
+[Unit]
+Description=Show OpenRazer a mouse paired to a keyboard's receiver
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/openrazer/openrazer_receiver.py
+Restart=on-failure
+RestartSec=5
+
+# Root, because /dev/uhid and hidraw are root only, but with nothing else
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/uhid rw
+DeviceAllow=char-hidraw rw
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
