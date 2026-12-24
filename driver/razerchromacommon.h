@@ -162,5 +162,6 @@ struct razer_report razer_chroma_misc_set_hyperpolling_wireless_dongle_multi_ind
 struct razer_report razer_chroma_misc_set_hyperpolling_wireless_dongle_pair_step1(unsigned short pid);
 struct razer_report razer_chroma_misc_set_hyperpolling_wireless_dongle_pair_step2(unsigned short pid);
 struct razer_report razer_chroma_misc_set_hyperpolling_wireless_dongle_unpair(unsigned short pid);
+struct razer_report razer_chroma_misc_get_hyperpolling_wireless_dongle_paired_pids(void);
 
 #endif

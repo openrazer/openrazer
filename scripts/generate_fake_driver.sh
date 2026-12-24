@@ -45,6 +45,7 @@ declare -A files_metadata=(
     ["hyperpolling_wireless_dongle_multi_indicator_led_modes"]="rw;0x010101"
     ["hyperpolling_wireless_dongle_pair"]="w;"
     ["hyperpolling_wireless_dongle_unpair"]="w;"
+    ["hyperpolling_wireless_dongle_paired_pids"]="r;"
     ["keyswitch_optimization"]="rw;0"
     ["is_mug_present"]="r;0"
     ["kbd_layout"]="r;01"

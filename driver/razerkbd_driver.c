@@ -5005,6 +5005,103 @@ static ssize_t razer_attr_read_key_alt_f4(struct device *dev, struct device_attr
     return 1;
 }
 
+/*
+ * A multi-device receiver that comes with a keyboard takes a mouse too. The
+ * commands are those of the HyperPolling Wireless Dongle.
+ */
+static ssize_t razer_receiver_write_pid(struct device *dev, const char *buf, size_t count, bool pair)
+{
+    struct razer_kbd_device *device = dev_get_drvdata(dev);
+    struct razer_report request = {0};
+    struct razer_report response = {0};
+    unsigned short pid;
+    int err;
+
+    err = kstrtou16(buf, 0, &pid);
+    if (err < 0)
+        return err;
+
+    // Never touch the keyboard's own pairing, it may not come back
+    if (pid == 0x0000 || pid == 0xFFFF || pid == device->usb_pid)
+        return -EINVAL;
+
+    if (pair) {
+        // Step 1: Put in pairing mode
+        request = razer_chroma_misc_set_hyperpolling_wireless_dongle_pair_step1(0x01);
+        request.transaction_id.id = 0x1F;
+
+        err = razer_send_payload(device, &request, &response);
+        if (err)
+            return err;
+
+        // Step 2: Pair with PID
+        request = razer_chroma_misc_set_hyperpolling_wireless_dongle_pair_step2(pid);
+        request.transaction_id.id = 0x1F;
+    } else {
+        request = razer_chroma_misc_set_hyperpolling_wireless_dongle_unpair(pid);
+        request.transaction_id.id = 0x9F;
+    }
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    return count;
+}
+
+/**
+ * Write device file "hyperpolling_wireless_dongle_pair"
+ */
+static ssize_t razer_attr_write_hyperpolling_wireless_dongle_pair(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    return razer_receiver_write_pid(dev, buf, count, true);
+}
+
+/**
+ * Write device file "hyperpolling_wireless_dongle_unpair"
+ */
+static ssize_t razer_attr_write_hyperpolling_wireless_dongle_unpair(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    return razer_receiver_write_pid(dev, buf, count, false);
+}
+
+/**
+ * Read device file "hyperpolling_wireless_dongle_paired_pids"
+ *
+ * Returns the product id of each paired device on a line, e.g. "0x009C\n"
+ */
+static ssize_t razer_attr_read_hyperpolling_wireless_dongle_paired_pids(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_kbd_device *device = dev_get_drvdata(dev);
+    struct razer_report request = razer_chroma_misc_get_hyperpolling_wireless_dongle_paired_pids();
+    struct razer_report response = {0};
+    unsigned char slots, i;
+    ssize_t len = 0;
+    int err;
+
+    request.data_size = 0x31; // what Razer's software asks this receiver for
+    request.transaction_id.id = 0x9F;
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    // A busy answer has no data, and would look like an empty list
+    if (response.status != RAZER_CMD_SUCCESSFUL)
+        return -EBUSY;
+
+    // A slot is three bytes: connected, then the product id, 0xFFFF if it's free
+    slots = min_t(unsigned char, response.arguments[0], (0x31 - 1) / 3);
+    for (i = 0; i < slots; i++) {
+        unsigned short pid = (response.arguments[2 + i * 3] << 8) | response.arguments[3 + i * 3];
+
+        if (pid != 0x0000 && pid != 0xFFFF)
+            len += scnprintf(buf + len, PAGE_SIZE - len, "0x%04X\n", pid);
+    }
+
+    return len;
+}
+
 /**
  * Set up the device driver files
 
@@ -5053,6 +5150,9 @@ static DEVICE_ATTR(key_alt_f4,              0660, razer_attr_read_key_alt_f4,   
 
 static DEVICE_ATTR(charge_level,            0440, razer_attr_read_charge_level,               NULL);
 static DEVICE_ATTR(charge_status,           0440, razer_attr_read_charge_status,              NULL);
+static DEVICE_ATTR(hyperpolling_wireless_dongle_pair,        0220, NULL, razer_attr_write_hyperpolling_wireless_dongle_pair);
+static DEVICE_ATTR(hyperpolling_wireless_dongle_unpair,      0220, NULL, razer_attr_write_hyperpolling_wireless_dongle_unpair);
+static DEVICE_ATTR(hyperpolling_wireless_dongle_paired_pids, 0440, razer_attr_read_hyperpolling_wireless_dongle_paired_pids, NULL);
 static DEVICE_ATTR(charge_effect,           0220, NULL,                                       razer_attr_write_charge_effect);
 static DEVICE_ATTR(charge_colour,           0220, NULL,                                       razer_attr_write_charge_colour);
 static DEVICE_ATTR(charge_low_threshold,    0660, razer_attr_read_charge_low_threshold,       razer_attr_write_charge_low_threshold);
@@ -5612,6 +5712,14 @@ static int razer_kbd_probe(struct hid_device *hdev, const struct hid_device_id *
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_type);                           // Get string of device type
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_mode);                           // Get device mode
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_kbd_layout);                            // Gets the physical layout
+
+        switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_pair);
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_unpair);
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_paired_pids);
+            break;
+        }
 
         switch(usb_dev->descriptor.idProduct) {
 
@@ -6181,6 +6289,14 @@ static void razer_kbd_disconnect(struct hid_device *hdev)
         device_remove_file(&hdev->dev, &dev_attr_device_type);                           // Get string of device type
         device_remove_file(&hdev->dev, &dev_attr_device_mode);                           // Get device mode
         device_remove_file(&hdev->dev, &dev_attr_kbd_layout);                            // Gets the physical layout
+
+        switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_DEATHSTALKER_V2_PRO_TKL_WIRELESS:
+            device_remove_file(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_pair);
+            device_remove_file(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_unpair);
+            device_remove_file(&hdev->dev, &dev_attr_hyperpolling_wireless_dongle_paired_pids);
+            break;
+        }
 
         switch(usb_dev->descriptor.idProduct) {
 

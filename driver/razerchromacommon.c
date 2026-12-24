@@ -1705,6 +1705,14 @@ struct razer_report razer_chroma_misc_set_hyperpolling_wireless_dongle_unpair(un
 }
 
 /**
+ * Get paired wireless device PIDs from HyperPolling Wireless Dongle or dock
+ */
+struct razer_report razer_chroma_misc_get_hyperpolling_wireless_dongle_paired_pids(void)
+{
+    return get_razer_report(0x00, 0xBF, 0x08);
+}
+
+/**
  * Get dongle indicator LED modes
  * Returns 3 bytes for left, middle, right LEDs
  */
