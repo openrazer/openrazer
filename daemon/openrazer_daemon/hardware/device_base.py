@@ -1163,6 +1163,9 @@ class RazerDevice(DBusService):
         self.restore_brightness()
         self._resume_device()
 
+        # Some devices lose their lighting effect during suspend
+        self.restore_effect()
+
         self.disable_notify = False
         self.disable_persistence = False
 
