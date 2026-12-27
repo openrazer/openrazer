@@ -236,3 +236,31 @@ class RazerKrakenKittyV2(__RazerDevice):
                'set_custom_kraken']
 
     DEVICE_IMAGE = "https://medias-p1.phoenix.razer.com/sys-master-phoenix-images-container/hcc/h6b/9631977570334/kraken-kitty-v2-quartz-500x500.png"
+
+
+class RazerKrakenV4Wireless(__RazerDeviceBrightnessSuspend):
+    """
+    Class for the Razer Kraken V4 (Wireless)
+    """
+    USB_VID = 0x1532
+    USB_PID = 0x056C
+    HAS_MATRIX = True
+    MATRIX_DIMS = [1, 9]
+    METHODS = ['get_device_type_headset',
+               'set_static_effect', 'set_wave_effect', 'set_none_effect',
+               'set_custom_effect', 'set_key_row',
+               'get_battery', 'is_charging']
+
+    DEVICE_IMAGE = "https://assets2.razerzone.com/images/pnx.assets/018f70f57ebbbad05ccd47c81695aa89/razer-kraken-v4-comparison-500x500.webp"
+
+
+class RazerKrakenV4Wired(RazerKrakenV4Wireless):
+    """
+    Class for the Razer Kraken V4 (Wired)
+    """
+    USB_PID = 0x056B
+
+    def get_serial(self):
+        # The cable and the dongle report the same headset serial and both can
+        # be plugged in at once, but D-Bus object paths have to be unique
+        return super().get_serial() + 'WIRED'

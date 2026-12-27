@@ -6,6 +6,10 @@
 #ifndef __HID_RAZER_KRAKEN_H
 #define __HID_RAZER_KRAKEN_H
 
+#include <linux/completion.h>
+#include <linux/spinlock.h>
+#include <linux/workqueue.h>
+
 #define USB_DEVICE_ID_RAZER_KRAKEN_CLASSIC 0x0501
 #define USB_DEVICE_ID_RAZER_KRAKEN 0x0504 // Codename Rainie
 #define USB_DEVICE_ID_RAZER_KRAKEN_CLASSIC_ALT 0x0506
@@ -13,10 +17,14 @@
 #define USB_DEVICE_ID_RAZER_KRAKEN_TE 0x0520
 #define USB_DEVICE_ID_RAZER_KRAKEN_ULTIMATE 0x0527
 #define USB_DEVICE_ID_RAZER_KRAKEN_KITTY_V2 0x0560
+#define USB_DEVICE_ID_RAZER_KRAKEN_V4_WIRED 0x056B
+#define USB_DEVICE_ID_RAZER_KRAKEN_V4_WIRELESS 0x056C
 
 #define USB_INTERFACE_PROTOCOL_NONE 0
 
 // #define RAZER_KRAKEN_V2_REPORT_LEN ?
+
+struct razer_kraken_v4;
 
 struct razer_kraken_device {
     struct hid_device *hdev;
@@ -37,6 +45,7 @@ struct razer_kraken_device {
 
     u8 data[33];
 
+    struct razer_kraken_v4 *v4; // Kraken V4 only, NULL otherwise
 };
 
 union razer_kraken_effect_byte {
@@ -154,6 +163,76 @@ static_assert(sizeof(struct razer_kraken_request_report) == 37);
 struct razer_kraken_response_report {
     unsigned char report_id;
     unsigned char arguments[36];
+};
+
+/*
+ * Kraken V4
+ *
+ * A different protocol from the headsets above: 64 byte output reports with
+ * report ID 2, laid out like a short razer_report, and replies as input reports
+ * on the interrupt endpoint. Reverse engineered by Adam Honse (CalcProgrammer1),
+ * https://github.com/openrazer/openrazer/issues/2298
+ * Battery and charging captured by Luigys Toro (desdelinux) for HeadsetControl,
+ * https://github.com/Sapd/HeadsetControl/pull/587
+ *
+ * Commands with class 0 and ID 0 carry in their arguments:
+ *   [0] command  [1] 0x01 in replies  [2] parameter length  [3..] parameters
+ *
+ * Replies have command_id and target set to 0x80 and a crc that leaves out the
+ * report ID. Notifications have status 0x0A, and 0x02 in place of the 0x01.
+ * The dongle doesn't reply at all while the headset is switched off.
+ */
+#define KRAKEN_V4_REPORT_ID 0x02
+#define KRAKEN_V4_TRANSACTION_ID 0x60
+#define KRAKEN_V4_LED_COUNT 9
+#define KRAKEN_V4_SERIAL_LEN 15
+#define KRAKEN_V4_REPLY_TIMEOUT_MS 500
+#define KRAKEN_V4_REFRESH_MS 5000
+
+#define KRAKEN_V4_CMD_SERIAL 0x00
+#define KRAKEN_V4_CMD_FIRMWARE 0x02
+#define KRAKEN_V4_CMD_BATTERY 0x21
+#define KRAKEN_V4_CMD_CHARGING 0x2A
+#define KRAKEN_V4_CMD_EFFECT 0xC0
+#define KRAKEN_V4_CMD_BRIGHTNESS 0xC1
+
+#define KRAKEN_V4_EFFECT_WAVE 0x04
+
+struct razer_kraken_v4_report {
+    unsigned char report_id;
+    unsigned char status;
+    unsigned char transaction_id;
+    unsigned char remaining_packets[2];
+    unsigned char protocol_type;
+    unsigned char data_size;
+    unsigned char command_class;
+    unsigned char command_id;
+    unsigned char target; // 0x80: headset behind the 2.4 GHz dongle, 0x00: cable
+    unsigned char arguments[52];
+    unsigned char crc; // XOR of the 62 bytes before it, 0 in RGB frames
+    unsigned char reserved;
+};
+static_assert(sizeof(struct razer_kraken_v4_report) == 64);
+
+struct razer_kraken_v4 {
+    struct razer_kraken_device *device;
+    struct razer_kraken_v4_report *request; // DMA safe transmit buffer
+
+    // Shared with raw_event
+    spinlock_t reply_lock;
+    struct completion reply_done;
+    struct razer_kraken_v4_report reply;
+    unsigned char reply_command;
+    bool reply_wanted;
+
+    // Protected by razer_kraken_device->lock
+    unsigned char brightness;
+    bool show_frame; // LEDs show frame[] rather than the wave effect
+    unsigned char frame[KRAKEN_V4_LED_COUNT * 3];  // on the LEDs, before brightness
+    unsigned char custom[KRAKEN_V4_LED_COUNT * 3]; // written to matrix_custom_frame
+    struct delayed_work refresh;
+
+    bool opened;
 };
 
 #endif
