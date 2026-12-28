@@ -65,6 +65,7 @@ class RazerDevice(DBusService):
         self._effect_sync_propagate_up = False
         self._disable_notifications = False
         self._disable_persistence = False
+        self._restoring_effect = False
         self.additional_interfaces = []
         if additional_interfaces is not None:
             self.additional_interfaces.extend(additional_interfaces)
@@ -342,7 +343,7 @@ class RazerDevice(DBusService):
                 self.logger.debug("Restoring effect persistence again (dual boot quirk)")
                 self.restore_effect()
 
-    def send_effect_event(self, effect_name, *args):
+    def send_effect_event(self, effect_name, *args, source_zone=None):
         """
         Send effect event
 
@@ -351,11 +352,14 @@ class RazerDevice(DBusService):
 
         :param args: Effect arguments
         :type args: list
-        """
-        payload = ['effect', self, effect_name]
-        payload.extend(args)
 
-        self.notify_observers(tuple(payload))
+        :param source_zone: Originating mouse lighting zone, if applicable
+        """
+        self.notify_observers(('effect', self, effect_name, *args))
+
+        if (source_zone is not None and self.effect_sync and not self.disable_notify
+                and not self._restoring_effect and 'get_device_type_mouse' in self.METHODS):
+            self._effect_sync.run_sibling_zone_effect(source_zone, effect_name, *args)
 
     def restore_dpi_poll_rate(self):
         """
@@ -444,6 +448,14 @@ class RazerDevice(DBusService):
         This is used at launch time and can be called by applications
         that use custom matrix frames after they exit
         """
+        was_restoring = self._restoring_effect
+        self._restoring_effect = True
+        try:
+            self._restore_saved_zone_effects()
+        finally:
+            self._restoring_effect = was_restoring
+
+    def _restore_saved_zone_effects(self):
         for i in self.ZONES:
             if self.zone[i]["present"]:
                 # prepare the effect method name
