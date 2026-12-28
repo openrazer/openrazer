@@ -160,9 +160,11 @@ class RazerLeviathanV2(_RazerDeviceBrightnessSuspend):
     USB_PID = 0x0532
     HAS_MATRIX = True
     MATRIX_DIMS = [2, 9]
+    WAVE_SPEED_RANGE = (16, 80)
     METHODS = ['get_device_type_accessory', 'set_static_effect', 'set_wave_effect', 'set_spectrum_effect',
                'set_none_effect', 'set_breath_random_effect', 'set_breath_single_effect', 'set_breath_dual_effect',
-               'set_custom_effect', 'set_key_row']
+               'set_custom_effect', 'set_key_row', 'set_starlight_random_effect', 'set_starlight_single_effect',
+               'set_starlight_dual_effect', 'set_fire_effect', 'set_wave_effect_with_speed', 'get_hardware_effect_state']
 
     DEVICE_IMAGE = "https://assets2.razerzone.com/images/og-image/razer-leviathan-v2-og-image-v2.jpg"
 

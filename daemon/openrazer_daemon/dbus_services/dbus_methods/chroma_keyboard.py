@@ -247,6 +247,9 @@ def set_wave_effect(self, direction):
     with open(driver_path, 'w') as driver_file:
         driver_file.write(str(direction))
 
+    if self.WAVE_SPEED_RANGE is not None:
+        self.set_persistence('backlight', 'wave_speed', None)
+
 
 @endpoint('razer.device.lighting.chroma', 'setWheel', in_sig='i')
 def set_wheel_effect(self, direction):
@@ -658,7 +661,7 @@ def set_starlight_random_effect(self, speed):
         driver_file.write(bytes([speed]))
 
     # Notify others
-    self.send_effect_event('setStarlightRandom')
+    self.send_effect_event('setStarlightRandom', speed)
 
     # remember effect
     self.set_persistence("backlight", "effect", 'starlightRandom')

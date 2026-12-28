@@ -42,6 +42,7 @@ class RazerDevice(DBusService):
     DRIVER_MODE = False
 
     WAVE_DIRS = (1, 2)
+    WAVE_SPEED_RANGE: Optional[tuple[int, int]] = None
 
     ZONES = ('backlight', 'logo', 'scroll', 'left', 'right', 'charging', 'fast_charging', 'fully_charged', 'channel1', 'channel2', 'channel3', 'channel4', 'channel5', 'channel6')
 
@@ -102,6 +103,7 @@ class RazerDevice(DBusService):
                 "colors": [0, 255, 0, 0, 255, 255, 0, 0, 255],
                 "speed": 1,
                 "wave_dir": 1,
+                "wave_speed": None,
             }
 
         # Check for a DPI X only device since they need a Y value of 0
@@ -316,6 +318,15 @@ class RazerDevice(DBusService):
                     except (KeyError, configparser.NoOptionError):
                         self.logger.info("Failed to get " + i + " wave direction from persistence storage, using default.")
 
+                    wave_speed_range = self.WAVE_SPEED_RANGE
+                    if i == 'backlight' and wave_speed_range is not None:
+                        try:
+                            wave_speed = self.persistence[self.storage_name].getint(i + '_wave_speed', fallback=None)
+                        except ValueError:
+                            wave_speed = None
+                        if wave_speed is not None and min(wave_speed_range) <= wave_speed <= max(wave_speed_range):
+                            self.zone[i]['wave_speed'] = wave_speed
+
         # Initialize battery manager if the device has support
         if 'get_battery' in self.METHODS:
             self._init_battery_manager()
@@ -482,7 +493,13 @@ class RazerDevice(DBusService):
                         if effect == 'starlightRandom':
                             effect_func(speed)
                         elif effect == 'wave':
-                            effect_func(wave_dir)
+                            wave_speed = self.zone[i]['wave_speed']
+                            set_wave_with_speed = getattr(self, 'setWaveWithSpeed', None)
+                            if (i == 'backlight' and wave_speed is not None
+                                    and wave_dir in self.WAVE_DIRS and set_wave_with_speed is not None):
+                                set_wave_with_speed(wave_dir, wave_speed)
+                            else:
+                                effect_func(wave_dir)
                         elif effect == 'wheel':
                             effect_func(wave_dir)
                         elif effect == 'rippleRandomColour':
