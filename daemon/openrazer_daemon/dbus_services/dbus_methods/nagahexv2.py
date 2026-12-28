@@ -19,9 +19,6 @@ def set_logo_static(self, red, green, blue):
     """
     self.logger.debug("DBus call set_static_effect")
 
-    # Notify others
-    self.send_effect_event('setStatic', red, green, blue)
-
     # remember effect
     self.set_persistence("logo", "effect", 'static')
     self.zone["logo"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -33,6 +30,8 @@ def set_logo_static(self, red, green, blue):
     with open(rgb_driver_path, 'wb') as rgb_driver_file:
         rgb_driver_file.write(payload)
 
+    self.send_effect_event('setStatic', red, green, blue, source_zone='logo')
+
 
 @endpoint('razer.device.lighting.logo', 'setLogoSpectrum')
 def set_logo_spectrum(self):
@@ -40,9 +39,6 @@ def set_logo_spectrum(self):
     Set the device to spectrum mode
     """
     self.logger.debug("DBus call set_logo_spectrum")
-
-    # Notify others
-    self.send_effect_event('setSpectrum')
 
     # remember effect
     self.set_persistence("logo", "effect", 'spectrum')
@@ -52,6 +48,8 @@ def set_logo_spectrum(self):
     with open(effect_driver_path, 'w') as effect_driver_file:
         effect_driver_file.write('1')
 
+    self.send_effect_event('setSpectrum', source_zone='logo')
+
 
 @endpoint('razer.device.lighting.logo', 'setLogoNone')
 def set_logo_none(self):
@@ -59,9 +57,6 @@ def set_logo_none(self):
     Set the device to effect none
     """
     self.logger.debug("DBus call set_none_effect")
-
-    # Notify others
-    self.send_effect_event('setNone')
 
     # remember effect
     self.set_persistence("logo", "effect", 'none')
@@ -71,6 +66,8 @@ def set_logo_none(self):
     with open(driver_path, 'w') as driver_file:
         driver_file.write('1')
 
+    self.send_effect_event('setNone', source_zone='logo')
+
 
 @endpoint('razer.device.lighting.logo', 'setLogoOn')
 def set_logo_on(self):
@@ -79,9 +76,6 @@ def set_logo_on(self):
     """
     self.logger.debug("DBus call set_logo_on")
 
-    # Notify others
-    self.send_effect_event('setOn')
-
     # remember effect
     self.set_persistence("logo", "effect", 'on')
 
@@ -89,6 +83,8 @@ def set_logo_on(self):
 
     with open(driver_path, 'w') as driver_file:
         driver_file.write('1')
+
+    self.send_effect_event('setOn', source_zone='logo')
 
 
 @endpoint('razer.device.lighting.logo', 'setLogoReactive', in_sig='yyyy')
@@ -112,9 +108,6 @@ def set_logo_reactive(self, red, green, blue, speed):
 
     driver_path = self.get_driver_path('logo_matrix_effect_reactive')
 
-    # Notify others
-    self.send_effect_event('setReactive', red, green, blue, speed)
-
     # remember effect
     self.set_persistence("logo", "effect", 'reactive')
     self.zone["logo"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -128,6 +121,8 @@ def set_logo_reactive(self, red, green, blue, speed):
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
 
+    self.send_effect_event('setReactive', red, green, blue, speed, source_zone='logo')
+
 
 @endpoint('razer.device.lighting.logo', 'setLogoBreathMono')
 def set_logo_breath_mono(self):
@@ -135,9 +130,6 @@ def set_logo_breath_mono(self):
     Set the device to mono colour breathing effect
     """
     self.logger.debug("DBus call set_logo_breath_mono")
-
-    # Notify others
-    self.send_effect_event('setBreathMono')
 
     # remember effect
     self.set_persistence("logo", "effect", 'breathMono')
@@ -147,6 +139,8 @@ def set_logo_breath_mono(self):
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(b'1')
 
+    self.send_effect_event('setBreathMono', source_zone='logo')
+
 
 @endpoint('razer.device.lighting.logo', 'setLogoBreathRandom')
 def set_logo_breath_random(self):
@@ -154,9 +148,6 @@ def set_logo_breath_random(self):
     Set the device to random colour breathing effect
     """
     self.logger.debug("DBus call set_breath_random_effect")
-
-    # Notify others
-    self.send_effect_event('setBreathRandom')
 
     # remember effect
     self.set_persistence("logo", "effect", 'breathRandom')
@@ -167,6 +158,8 @@ def set_logo_breath_random(self):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
+
+    self.send_effect_event('setBreathRandom', source_zone='logo')
 
 
 @endpoint('razer.device.lighting.logo', 'setLogoBreathSingle', in_sig='yyy')
@@ -185,9 +178,6 @@ def set_logo_breath_single(self, red, green, blue):
     """
     self.logger.debug("DBus call set_breath_single_effect")
 
-    # Notify others
-    self.send_effect_event('setBreathSingle', red, green, blue)
-
     # remember effect
     self.set_persistence("logo", "effect", 'breathSingle')
     self.zone["logo"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -198,6 +188,8 @@ def set_logo_breath_single(self, red, green, blue):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
+
+    self.send_effect_event('setBreathSingle', red, green, blue, source_zone='logo')
 
 
 @endpoint('razer.device.lighting.logo', 'setLogoBreathDual', in_sig='yyyyyy')
@@ -225,9 +217,6 @@ def set_logo_breath_dual(self, red1, green1, blue1, red2, green2, blue2):
     """
     self.logger.debug("DBus call set_breath_dual_effect")
 
-    # Notify others
-    self.send_effect_event('setBreathDual', red1, green1, blue1, red2, green2, blue2)
-
     # remember effect
     self.set_persistence("logo", "effect", 'breathDual')
     self.zone["logo"]["colors"][0:6] = int(red1), int(green1), int(blue1), int(red2), int(green2), int(blue2)
@@ -238,6 +227,8 @@ def set_logo_breath_dual(self, red1, green1, blue1, red2, green2, blue2):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
+
+    self.send_effect_event('setBreathDual', red1, green1, blue1, red2, green2, blue2, source_zone='logo')
 
 
 @endpoint('razer.device.lighting.logo', 'setLogoBlinking', in_sig='yyy')
@@ -256,9 +247,6 @@ def set_logo_blinking(self, red, green, blue):
     """
     self.logger.debug("DBus call set_logo_blinking")
 
-    # Notify others
-    self.send_effect_event('setBlinking', red, green, blue)
-
     # remember effect
     self.set_persistence("logo", "effect", 'blinking')
     self.zone["logo"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -269,6 +257,8 @@ def set_logo_blinking(self, red, green, blue):
 
     with open(rgb_driver_path, 'wb') as rgb_driver_file:
         rgb_driver_file.write(payload)
+
+    self.send_effect_event('setBlinking', red, green, blue, source_zone='logo')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollStatic', in_sig='yyy')
@@ -287,9 +277,6 @@ def set_scroll_static(self, red, green, blue):
     """
     self.logger.debug("DBus call set_static_effect")
 
-    # Notify others
-    self.send_effect_event('setStatic', red, green, blue)
-
     # remember effect
     self.set_persistence("scroll", "effect", 'static')
     self.zone["scroll"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -301,6 +288,8 @@ def set_scroll_static(self, red, green, blue):
     with open(rgb_driver_path, 'wb') as rgb_driver_file:
         rgb_driver_file.write(payload)
 
+    self.send_effect_event('setStatic', red, green, blue, source_zone='scroll')
+
 
 @endpoint('razer.device.lighting.scroll', 'setScrollSpectrum')
 def set_scroll_spectrum(self):
@@ -309,15 +298,14 @@ def set_scroll_spectrum(self):
     """
     self.logger.debug("DBus call set_scroll_spectrum")
 
-    # Notify others
-    self.send_effect_event('setSpectrum')
-
     self.set_persistence("scroll", "effect", 'spectrum')
 
     effect_driver_path = self.get_driver_path('scroll_matrix_effect_spectrum')
 
     with open(effect_driver_path, 'w') as effect_driver_file:
         effect_driver_file.write('1')
+
+    self.send_effect_event('setSpectrum', source_zone='scroll')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollNone')
@@ -327,15 +315,14 @@ def set_scroll_none(self):
     """
     self.logger.debug("DBus call set_none_effect")
 
-    # Notify others
-    self.send_effect_event('setNone')
-
     self.set_persistence("scroll", "effect", 'none')
 
     driver_path = self.get_driver_path('scroll_matrix_effect_none')
 
     with open(driver_path, 'w') as driver_file:
         driver_file.write('1')
+
+    self.send_effect_event('setNone', source_zone='scroll')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollOn')
@@ -345,15 +332,14 @@ def set_scroll_on(self):
     """
     self.logger.debug("DBus call set_scroll_on")
 
-    # Notify others
-    self.send_effect_event('setOn')
-
     self.set_persistence("scroll", "effect", 'on')
 
     driver_path = self.get_driver_path('scroll_matrix_effect_on')
 
     with open(driver_path, 'w') as driver_file:
         driver_file.write('1')
+
+    self.send_effect_event('setOn', source_zone='scroll')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollReactive', in_sig='yyyy')
@@ -377,9 +363,6 @@ def set_scroll_reactive(self, red, green, blue, speed):
 
     driver_path = self.get_driver_path('scroll_matrix_effect_reactive')
 
-    # Notify others
-    self.send_effect_event('setReactive', red, green, blue, speed)
-
     # remember effect
     self.set_persistence("scroll", "effect", 'reactive')
     self.zone["scroll"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -393,6 +376,8 @@ def set_scroll_reactive(self, red, green, blue, speed):
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
 
+    self.send_effect_event('setReactive', red, green, blue, speed, source_zone='scroll')
+
 
 @endpoint('razer.device.lighting.scroll', 'setScrollBreathMono')
 def set_scroll_breath_mono(self):
@@ -400,9 +385,6 @@ def set_scroll_breath_mono(self):
     Set the device to mono colour breathing effect
     """
     self.logger.debug("DBus call set_scroll_breath_mono")
-
-    # Notify others
-    self.send_effect_event('setBreathMono')
 
     # remember effect
     self.set_persistence("scroll", "effect", 'breathMono')
@@ -412,6 +394,8 @@ def set_scroll_breath_mono(self):
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(b'1')
 
+    self.send_effect_event('setBreathMono', source_zone='scroll')
+
 
 @endpoint('razer.device.lighting.scroll', 'setScrollBreathRandom')
 def set_scroll_breath_random(self):
@@ -419,9 +403,6 @@ def set_scroll_breath_random(self):
     Set the device to random colour breathing effect
     """
     self.logger.debug("DBus call set_breath_random_effect")
-
-    # Notify others
-    self.send_effect_event('setBreathRandom')
 
     # remember effect
     self.set_persistence("scroll", "effect", 'breathRandom')
@@ -432,6 +413,8 @@ def set_scroll_breath_random(self):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
+
+    self.send_effect_event('setBreathRandom', source_zone='scroll')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollBreathSingle', in_sig='yyy')
@@ -450,9 +433,6 @@ def set_scroll_breath_single(self, red, green, blue):
     """
     self.logger.debug("DBus call set_breath_single_effect")
 
-    # Notify others
-    self.send_effect_event('setBreathSingle', red, green, blue)
-
     # remember effect
     self.set_persistence("scroll", "effect", 'breathSingle')
     self.zone["scroll"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -463,6 +443,8 @@ def set_scroll_breath_single(self, red, green, blue):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
+
+    self.send_effect_event('setBreathSingle', red, green, blue, source_zone='scroll')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollBreathDual', in_sig='yyyyyy')
@@ -490,9 +472,6 @@ def set_scroll_breath_dual(self, red1, green1, blue1, red2, green2, blue2):
     """
     self.logger.debug("DBus call set_breath_dual_effect")
 
-    # Notify others
-    self.send_effect_event('setBreathDual', red1, green1, blue1, red2, green2, blue2)
-
     # remember effect
     self.set_persistence("scroll", "effect", 'breathDual')
     self.zone["scroll"]["colors"][0:6] = int(red1), int(green1), int(blue1), int(red2), int(green2), int(blue2)
@@ -503,6 +482,8 @@ def set_scroll_breath_dual(self, red1, green1, blue1, red2, green2, blue2):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(payload)
+
+    self.send_effect_event('setBreathDual', red1, green1, blue1, red2, green2, blue2, source_zone='scroll')
 
 
 @endpoint('razer.device.lighting.scroll', 'setScrollBlinking', in_sig='yyy')
@@ -521,9 +502,6 @@ def set_scroll_blinking(self, red, green, blue):
     """
     self.logger.debug("DBus call set_scroll_blinking")
 
-    # Notify others
-    self.send_effect_event('setBlinking', red, green, blue)
-
     # remember effect
     self.set_persistence("scroll", "effect", 'blinking')
     self.zone["scroll"]["colors"][0:3] = int(red), int(green), int(blue)
@@ -534,3 +512,5 @@ def set_scroll_blinking(self, red, green, blue):
 
     with open(rgb_driver_path, 'wb') as rgb_driver_file:
         rgb_driver_file.write(payload)
+
+    self.send_effect_event('setBlinking', red, green, blue, source_zone='scroll')

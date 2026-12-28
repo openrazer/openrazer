@@ -42,6 +42,14 @@ class EffectSync(object):
                 # Msg from another device
                 self.run_effect(msg[2], *msg[3:])
 
+    def run_sibling_zone_effect(self, source_zone, effect_name, *args):
+        """Apply an effect to the other mouse zones that provide it."""
+        effect = effect_name[3:]  # Drop the "set" prefix.
+        for zone in ('backlight', 'logo', 'scroll', 'left', 'right'):
+            zone_method = 'set' + zone.capitalize() + effect
+            if zone != source_zone and hasattr(self._parent, zone_method):
+                self.run_effect(zone_method, *args)
+
     def run_effect(self, effect_name, *args):
         """
         Run the specified effect with the given arguments
