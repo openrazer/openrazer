@@ -48,6 +48,11 @@ class RazerDevice(DBusService):
 
     DEVICE_IMAGE: Optional[str] = None
 
+    @classmethod
+    def create(cls, device_path, **kwargs):
+        """Create the device object for the available driver interface."""
+        return cls(device_path=device_path, **kwargs)
+
     def __init__(self, device_path, device_number, config, persistence, testing, additional_interfaces, additional_methods, unknown_serial_counter):
 
         self.logger = logging.getLogger('razer.device{0}'.format(device_number))

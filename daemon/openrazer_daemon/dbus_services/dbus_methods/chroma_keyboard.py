@@ -247,7 +247,7 @@ def set_wave_effect(self, direction):
     with open(driver_path, 'w') as driver_file:
         driver_file.write(str(direction))
 
-    if self.WAVE_SPEED_RANGE is not None:
+    if 'set_wave_effect_with_speed' in self.METHODS:
         self.set_persistence('backlight', 'wave_speed', None)
 
 

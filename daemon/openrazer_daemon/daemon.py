@@ -495,11 +495,11 @@ class RazerDaemon(DBusService):
                         self.logger.critical("Could not access {0}/device_type, file is not owned by plugdev".format(sys_path))
                         break
 
-                    razer_device = device_class(device_path=sys_path, device_number=device_number, config=self._config,
-                                                persistence=self._persistence, testing=self._test_dir is not None,
-                                                additional_interfaces=sorted(additional_interfaces),
-                                                additional_methods=[],
-                                                unknown_serial_counter=self._unknown_serial_counter)
+                    razer_device = device_class.create(device_path=sys_path, device_number=device_number, config=self._config,
+                                                       persistence=self._persistence, testing=self._test_dir is not None,
+                                                       additional_interfaces=sorted(additional_interfaces),
+                                                       additional_methods=[],
+                                                       unknown_serial_counter=self._unknown_serial_counter)
 
                     # Wireless devices sometimes don't listen
                     count = 0
@@ -535,10 +535,10 @@ class RazerDaemon(DBusService):
 
             if device_class.match(sys_name, sys_path):  # Check it matches sys/ ID format and has device_type file
                 self.logger.info('Found valid device.%d: %s', device_number, sys_name)
-                razer_device = device_class(device_path=sys_path, device_number=device_number, config=self._config,
-                                            persistence=self._persistence, testing=self._test_dir is not None,
-                                            additional_interfaces=None, additional_methods=[],
-                                            unknown_serial_counter=self._unknown_serial_counter)
+                razer_device = device_class.create(device_path=sys_path, device_number=device_number, config=self._config,
+                                                   persistence=self._persistence, testing=self._test_dir is not None,
+                                                   additional_interfaces=None, additional_methods=[],
+                                                   unknown_serial_counter=self._unknown_serial_counter)
 
                 # Its a udev event so currently the device hasn't been chmodded yet
                 time.sleep(0.2)
