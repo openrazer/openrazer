@@ -112,6 +112,8 @@ def test_sysfs_consistency(d):
         check_sysfs("lighting_led_matrix", "matrix_effect_custom")
 
     check_sysfs("lighting_breath_single", "matrix_effect_breath")
+    check_sysfs("lighting_fire", "matrix_effect_fire")
+    check_sysfs("lighting_hardware_effect_state", "matrix_effect_state")
     check_sysfs("lighting_none", "matrix_effect_none")
     check_sysfs("lighting_reactive", "matrix_effect_reactive")
     check_sysfs("reactive_trigger", "matrix_reactive_trigger")
@@ -121,6 +123,8 @@ def test_sysfs_consistency(d):
     if d._pid not in [0x010d, 0x010e, 0x0113, 0x0118, 0x011a, 0x011b, 0x011c, 0x0202]:
         check_sysfs("lighting_static", "matrix_effect_static")
     check_sysfs("lighting_wave", "matrix_effect_wave")
+    if d.has("lighting_wave_speed") and not d.has("lighting_wave"):
+        _test_failed(d.name, "Cannot have wave speed control without a wave effect")
     check_sysfs("lighting_wheel", "matrix_effect_wheel")
     check_sysfs("lighting_pulsate", "matrix_effect_pulsate")
     check_sysfs("lighting_blinking", "matrix_effect_blinking")

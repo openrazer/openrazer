@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 import numpy as _np
 import numpy.typing as _npt
 import dbus as _dbus  # type: ignore
@@ -27,6 +27,19 @@ def clamp_ubyte(value: int) -> int:
     elif value < 0:
         value = 0
     return value
+
+
+class HardwareEffectState(NamedTuple):
+    """Active effect and its parameters as reported by the device.
+
+    Colors are packed RGB triplets. A speed or direction of zero indicates
+    that the parameter does not apply to the active effect.
+    """
+
+    effect: str
+    colors: bytes
+    speed: int
+    direction: int
 
 
 # Default Chroma lighting
@@ -184,6 +197,18 @@ class RazerFX(BaseRazerFX):
         """
         return int(self._lighting_dbus.getWaveDir())
 
+    @property
+    def hardware_effect_state(self) -> HardwareEffectState:
+        """Read the active effect and its parameters together from hardware.
+
+        :raises NotImplementedError: If the device has no effect readback
+        """
+        if not self.has('hardware_effect_state'):
+            raise NotImplementedError()
+
+        effect, colors, speed, direction = self._lighting_dbus.getHardwareEffectState()
+        return HardwareEffectState(str(effect), bytes(colors), int(speed), int(direction))
+
     def none(self) -> None:
         """
         No effect
@@ -202,17 +227,28 @@ class RazerFX(BaseRazerFX):
         else:
             raise NotImplementedError()
 
-    def wave(self, direction: int) -> None:
+    def wave(self, direction: int, speed: int | None = None) -> None:
         """
         Wave effect
 
         :param direction: Wave direction either WAVE_RIGHT (0x01) or WAVE_LEFT (0x02)
         :type direction: int
+        :param speed: Optional hardware speed from 16 to 80. Lower values are faster.
+        :type speed: int or None
 
-        :raises ValueError: If direction is invalid
+        :raises ValueError: If direction or speed is invalid
+        :raises NotImplementedError: If the requested effect or speed control is unsupported
         """
         if direction not in (c.WAVE_LEFT, c.WAVE_RIGHT):
             raise ValueError("Direction must be WAVE_RIGHT (0x01) or WAVE_LEFT (0x02)")
+
+        if speed is not None:
+            if not isinstance(speed, int) or not 16 <= speed <= 80:
+                raise ValueError("Wave speed must be an integer between 16 and 80")
+            if not self.has('wave_speed'):
+                raise NotImplementedError()
+            self._lighting_dbus.setWaveWithSpeed(direction, speed)
+            return
 
         if self.has('wave'):
             self._lighting_dbus.setWave(direction)
@@ -233,6 +269,19 @@ class RazerFX(BaseRazerFX):
 
         if self.has('wheel'):
             self._lighting_dbus.setWheel(direction)
+        else:
+            raise NotImplementedError()
+
+    def fire(self, red: int = 255, green: int = 0, blue: int = 0) -> None:
+        """Set the Fire effect with a single RGB color, defaulting to red.
+
+        RGB components are clamped to the range 0–255.
+        """
+        if not all(isinstance(component, int) for component in (red, green, blue)):
+            raise ValueError("RGB components must be integers")
+
+        if self.has('fire'):
+            self._lighting_dbus.setFire(clamp_ubyte(red), clamp_ubyte(green), clamp_ubyte(blue))
         else:
             raise NotImplementedError()
 

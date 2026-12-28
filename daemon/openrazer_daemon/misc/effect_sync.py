@@ -52,6 +52,13 @@ class EffectSync(object):
         :param args: Arguments for the specified effect
         :type args: list
         """
+        if effect_name == 'setFire' and not hasattr(self._parent, effect_name):
+            return
+
+        if effect_name == 'setWaveWithSpeed' and not hasattr(self._parent, effect_name):
+            effect_name = 'setWave'
+            args = args[:1]
+
         # Disable notifications
         self._parent.disable_notify = True
 

@@ -103,6 +103,13 @@ class EffectSyncTest(unittest.TestCase):
         self.assertEqual(new_msg[0], MSG1[2])
         self.assertEqual(new_msg[1], MSG1[3])
 
+    def test_fire_does_not_turn_on_unsupported_lighting(self):
+        self.hardware_device.setLogoActive = unittest.mock.Mock()
+
+        self.effect_sync.run_effect('setFire', 255, 64, 0)
+
+        self.hardware_device.setLogoActive.assert_not_called()
+
     def test_notify_run_effect(self):
         self.effect_sync.notify(MSG1)
 

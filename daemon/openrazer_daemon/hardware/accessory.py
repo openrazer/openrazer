@@ -3,6 +3,7 @@
 """
 Mug class
 """
+import os
 import re
 
 from openrazer_daemon.hardware.device_base import RazerDeviceBrightnessSuspend as _RazerDeviceBrightnessSuspend
@@ -150,6 +151,45 @@ class RazerNommoPro(_RazerDeviceBrightnessSuspend):
                'set_custom_effect', 'set_key_row']
 
     DEVICE_IMAGE = "https://assets.razerzone.com/eeimages/support/products/1419/1419_nommo_pro.png"
+
+
+class RazerLeviathanV2(_RazerDeviceBrightnessSuspend):
+    """
+    Class for the Razer Leviathan V2 soundbar
+    """
+    USB_VID = 0x1532
+    USB_PID = 0x0532
+    HAS_MATRIX = True
+    MATRIX_DIMS = [2, 9]
+    WAVE_SPEED_RANGE = (16, 80)
+    METHODS = ['get_device_type_accessory', 'set_static_effect', 'set_wave_effect', 'set_spectrum_effect',
+               'set_none_effect', 'set_breath_random_effect', 'set_breath_single_effect', 'set_breath_dual_effect',
+               'set_custom_effect', 'set_key_row']
+
+    DEVICE_IMAGE = "https://assets2.razerzone.com/images/og-image/razer-leviathan-v2-og-image-v2.jpg"
+
+    @classmethod
+    def create(cls, device_path, **kwargs):
+        # D-Bus introspection is shared per class. Use a separate class for the newer driver ABI.
+        extensions = ('matrix_effect_fire', 'matrix_effect_starlight', 'matrix_effect_state')
+        if all(os.path.exists(os.path.join(device_path, name)) for name in extensions):
+            return _RazerLeviathanV2Extended(device_path=device_path, **kwargs)
+        return super().create(device_path, **kwargs)
+
+    def restore_effect(self):
+        effect = self.zone['backlight']['effect']
+        if effect in ('fire', 'starlightRandom', 'starlightSingle', 'starlightDual'):
+            if not hasattr(self, 'set' + self.capitalize_first_char(effect)):
+                self.logger.info('Saved %s effect is unavailable with the current driver', effect)
+                return
+        super().restore_effect()
+
+
+class _RazerLeviathanV2Extended(RazerLeviathanV2):
+    METHODS = RazerLeviathanV2.METHODS + [
+        'set_starlight_random_effect', 'set_starlight_single_effect', 'set_starlight_dual_effect',
+        'set_fire_effect', 'set_wave_effect_with_speed', 'get_hardware_effect_state',
+    ]
 
 
 class RazerMouseBungeeV3Chroma(_RazerDeviceBrightnessSuspend):

@@ -25,6 +25,76 @@ MODULE_DESCRIPTION(DRIVER_DESC);
 MODULE_VERSION(DRIVER_VERSION);
 MODULE_LICENSE(DRIVER_LICENSE);
 
+#define LEVIATHAN_V2_REPORT_ID 0x08
+#define LEVIATHAN_V2_ROWS 2
+#define LEVIATHAN_V2_COLS 9
+#define LEVIATHAN_V2_WAVE_SPEED_MIN 0x10
+#define LEVIATHAN_V2_WAVE_SPEED_MAX 0x50
+
+/* Interface 2 uses a 64-byte HID feature report with 53 Chroma argument bytes. */
+struct razer_leviathan_v2_report {
+    u8 report_id;
+    u8 header_and_arguments[61];
+    u8 crc;
+    u8 reserved;
+};
+
+static int razer_leviathan_v2_get_report(struct hid_device *hdev, struct razer_report *request, struct razer_report *response)
+{
+    struct razer_leviathan_v2_report *wire;
+    const size_t len = sizeof(*wire);
+    const size_t data_len = sizeof(wire->header_and_arguments);
+    const size_t max_args = data_len - offsetof(struct razer_report, arguments);
+    bool is_read = request->command_id.id & 0x80;
+    int attempt;
+    int ret;
+
+    if (request->data_size > max_args)
+        return -EINVAL;
+
+    wire = kmalloc(len, GFP_KERNEL);
+    if (!wire)
+        return -ENOMEM;
+
+    wire->report_id = LEVIATHAN_V2_REPORT_ID;
+    memcpy(wire->header_and_arguments, request, data_len);
+    /* The unused tail of the standard Chroma arguments is zero. */
+    wire->crc = request->crc;
+    wire->reserved = request->reserved;
+    ret = hid_hw_raw_request(hdev, LEVIATHAN_V2_REPORT_ID, (u8 *)wire, len, HID_FEATURE_REPORT, HID_REQ_SET_REPORT);
+    if (ret != len) {
+        ret = ret < 0 ? ret : -EIO;
+        goto out;
+    }
+
+    fsleep(RAZER_ACCESSORY_WAIT_US);
+    for (attempt = 0; attempt < 6; attempt++) {
+        ret = hid_hw_raw_request(hdev, LEVIATHAN_V2_REPORT_ID, (u8 *)wire, len, HID_FEATURE_REPORT, HID_REQ_GET_REPORT);
+        if (ret < 0)
+            goto out;
+        if (ret != len || wire->report_id != LEVIATHAN_V2_REPORT_ID) {
+            ret = -EIO;
+            goto out;
+        }
+
+        memcpy(response, wire->header_and_arguments, data_len);
+        response->crc = wire->crc;
+        response->reserved = wire->reserved;
+
+        /* A busy write may already have taken effect. A read still needs data. */
+        if (!is_read || response->status != RAZER_CMD_BUSY) {
+            ret = response->data_size > max_args ? -EINVAL : 0;
+            goto out;
+        }
+        fsleep(10000);
+    }
+    ret = -ETIMEDOUT;
+
+out:
+    kfree(wire);
+    return ret;
+}
+
 /**
  * Send report to the device
  */
@@ -33,6 +103,9 @@ static int razer_get_report(struct hid_device *hdev, struct razer_report *reques
     struct usb_device *usb_dev = hid_to_usb_dev(hdev);
 
     switch (usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+        return razer_leviathan_v2_get_report(hdev, request, response);
+
     case USB_DEVICE_ID_RAZER_MOUSE_DOCK:
     case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
         return razer_get_usb_response(hdev, 0x00, request, 0x00, response, RAZER_NEW_DEVICE_WAIT_US);
@@ -214,6 +287,10 @@ static ssize_t razer_attr_read_device_type(struct device *dev, struct device_att
         device_type = "Razer Nommo Chroma";
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+        device_type = "Razer Leviathan V2";
+        break;
+
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
         device_type = "Razer Kraken Kitty Edition";
         break;
@@ -331,6 +408,7 @@ static ssize_t razer_attr_write_matrix_effect_spectrum(struct device *dev, struc
         request.transaction_id.id = 0x3F;
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -514,6 +592,7 @@ static ssize_t razer_attr_write_matrix_effect_none(struct device *dev, struct de
         request.transaction_id.id = 0x3F;
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -637,6 +716,7 @@ static ssize_t razer_attr_write_matrix_effect_custom(struct device *dev, struct 
         request.transaction_id.id = 0x3F;
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -713,6 +793,7 @@ static ssize_t razer_attr_write_matrix_effect_static(struct device *dev, struct 
         request.transaction_id.id = 0x3F;
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -824,11 +905,23 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
     struct razer_report request = {0};
     struct razer_report response = {0};
     unsigned char direction;
+    unsigned int wave_speed = 0;
     int err;
 
-    err = kstrtou8(buf, 0, &direction);
-    if (err < 0)
-        return err;
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_LEVIATHAN_V2 && strchr(buf, ' ')) {
+        unsigned int wave_direction;
+        char extra;
+
+        if (sscanf(buf, "%3u %3u %c", &wave_direction, &wave_speed, &extra) != 2 ||
+            wave_direction < 1 || wave_direction > 2 ||
+            wave_speed < LEVIATHAN_V2_WAVE_SPEED_MIN || wave_speed > LEVIATHAN_V2_WAVE_SPEED_MAX)
+            return -EINVAL;
+        direction = wave_direction;
+    } else {
+        err = kstrtou8(buf, 0, &direction);
+        if (err < 0)
+            return err;
+    }
 
     switch (device->usb_dev->descriptor.idProduct) {
     case USB_DEVICE_ID_RAZER_FIREFLY:
@@ -850,6 +943,13 @@ static ssize_t razer_attr_write_matrix_effect_wave(struct device *dev, struct de
     case USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER:
         request = razer_chroma_extended_matrix_effect_wave(VARSTORE, ZERO_LED, direction);
         request.transaction_id.id = 0x3F;
+        break;
+
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+        request = razer_chroma_extended_matrix_effect_wave(VARSTORE, ZERO_LED, direction);
+        if (wave_speed)
+            request.arguments[4] = wave_speed;
+        request.transaction_id.id = 0x1F;
         break;
 
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
@@ -947,6 +1047,7 @@ static ssize_t razer_attr_write_matrix_effect_breath(struct device *dev, struct 
         request.transaction_id.id = 0x3F;
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -1079,6 +1180,7 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
     speed = buf[0];
 
     switch (device->usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
     case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
@@ -1108,6 +1210,56 @@ static ssize_t razer_attr_write_matrix_effect_starlight(struct device *dev, stru
         return err;
 
     return count;
+}
+
+static ssize_t razer_attr_write_matrix_effect_fire(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    struct razer_accessory_device *device = dev_get_drvdata(dev);
+    struct razer_report request = get_razer_report(0x0F, 0x02, 0x09);
+    struct razer_report response = {0};
+    int err;
+
+    if (count != sizeof(struct razer_rgb))
+        return -EINVAL;
+
+    request.transaction_id.id = 0x1F;
+    request.arguments[0] = VARSTORE;
+    request.arguments[1] = ZERO_LED;
+    request.arguments[2] = 0x09; /* Fire */
+    request.arguments[5] = 1; /* One RGB color */
+    memcpy(&request.arguments[6], buf, count);
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    return count;
+}
+
+/* Read the active Chroma effect and parameters as a hex string. */
+static ssize_t razer_attr_read_matrix_effect_state(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_accessory_device *device = dev_get_drvdata(dev);
+    struct razer_report request = get_razer_report(0x0F, 0x82, 0x0C);
+    struct razer_report response = {0};
+    unsigned int size;
+    int err;
+
+    request.transaction_id.id = 0x1F;
+    request.arguments[0] = NOSTORE;
+    request.arguments[1] = ZERO_LED;
+
+    err = razer_send_payload(device, &request, &response);
+    if (err)
+        return err;
+
+    /* Keep the effect, two parameters, color count, and any RGB triples. */
+    size = 4 + response.arguments[5] * sizeof(struct razer_rgb);
+    if (response.arguments[0] != NOSTORE || response.arguments[1] != ZERO_LED ||
+        response.data_size < size + 2)
+        return -EIO;
+
+    return sysfs_emit(buf, "%*phN\n", (int)size, &response.arguments[2]);
 }
 
 /**
@@ -1152,6 +1304,13 @@ static ssize_t razer_attr_write_matrix_custom_frame(struct device *dev, struct d
         // dev_info(dev, "razeraccessory: Row ID: %u, Start: %u, Stop: %u, row length: %lu\n", row_id, start_col, stop_col, row_length);
 
         switch (device->usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+            if (row_id >= LEVIATHAN_V2_ROWS || stop_col >= LEVIATHAN_V2_COLS)
+                return -EINVAL;
+            request = razer_chroma_extended_matrix_set_custom_frame2(row_id, start_col, stop_col, (unsigned char*)&buf[offset], 0);
+            request.transaction_id.id = 0x1F;
+            break;
+
         case USB_DEVICE_ID_RAZER_CORE:
             request = razer_chroma_standard_matrix_set_custom_frame(row_id, start_col, stop_col, (unsigned char*)&buf[offset]);
             request.transaction_id.id = 0xFF;
@@ -1286,6 +1445,7 @@ static ssize_t razer_attr_read_device_serial(struct device *dev, struct device_a
         serial_string[22] = '\0';
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -1329,6 +1489,7 @@ static ssize_t razer_attr_read_firmware_version(struct device *dev, struct devic
     request = razer_chroma_standard_get_firmware_version();
 
     switch(device->usb_pid) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -1398,6 +1559,7 @@ static ssize_t razer_attr_write_device_mode(struct device *dev, struct device_at
     request = razer_chroma_standard_set_device_mode(buf[0], buf[1]);
 
     switch(device->usb_pid) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -1476,6 +1638,7 @@ static ssize_t razer_attr_read_device_mode(struct device *dev, struct device_att
     request = razer_chroma_standard_get_device_mode();
 
     switch(device->usb_pid) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA:
     case USB_DEVICE_ID_RAZER_BASE_STATION_V2_CHROMA:
@@ -1578,6 +1741,11 @@ static ssize_t razer_attr_write_matrix_brightness(struct device *dev, struct dev
         device->saved_brightness = brightness;
         break;
 
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+        request = razer_chroma_extended_matrix_brightness(VARSTORE, ZERO_LED, brightness);
+        request.transaction_id.id = 0x1F;
+        break;
+
     case USB_DEVICE_ID_RAZER_MOUSE_DOCK_PRO:
     case USB_DEVICE_ID_RAZER_MOUSE_DOCK_V2_PRO:
         request = razer_chroma_extended_matrix_brightness(VARSTORE, ZERO_LED, brightness);
@@ -1664,6 +1832,15 @@ static ssize_t razer_attr_read_matrix_brightness(struct device *dev, struct devi
     int err;
 
     switch (device->usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+        request = razer_chroma_extended_matrix_get_brightness(VARSTORE, ZERO_LED);
+        request.transaction_id.id = 0x1F;
+        err = razer_send_payload(device, &request, &response);
+        if (err)
+            return err;
+        brightness = response.arguments[2];
+        break;
+
     case USB_DEVICE_ID_RAZER_FIREFLY_HYPERFLUX:
     case USB_DEVICE_ID_RAZER_FIREFLY_V2:
     case USB_DEVICE_ID_RAZER_FIREFLY_V2_PRO:
@@ -2479,6 +2656,8 @@ static DEVICE_ATTR(matrix_effect_custom,                    0220, NULL,         
 static DEVICE_ATTR(matrix_effect_wave,                      0220, NULL,                                           razer_attr_write_matrix_effect_wave);
 static DEVICE_ATTR(matrix_effect_blinking,                  0220, NULL,                                           razer_attr_write_matrix_effect_blinking);
 static DEVICE_ATTR(matrix_effect_starlight,                 0220, NULL,                                           razer_attr_write_matrix_effect_starlight);
+static DEVICE_ATTR(matrix_effect_fire,                      0220, NULL,                                           razer_attr_write_matrix_effect_fire);
+static DEVICE_ATTR(matrix_effect_state,                     0440, razer_attr_read_matrix_effect_state,             NULL);
 static DEVICE_ATTR(matrix_brightness,                       0660, razer_attr_read_matrix_brightness,              razer_attr_write_matrix_brightness);
 static DEVICE_ATTR(matrix_custom_frame,                     0220, NULL,                                           razer_attr_write_matrix_custom_frame);
 static DEVICE_ATTR(matrix_reactive_trigger,                 0220, NULL,                                           razer_attr_write_matrix_reactive_trigger);
@@ -2558,6 +2737,9 @@ static int razer_input_configured(struct hid_device *hdev, struct hid_input *hi)
     struct razer_accessory_device *device = hid_get_drvdata(hdev);
     int ret;
 
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_LEVIATHAN_V2)
+        return 0;
+
     ret = razer_setup_input(device->input, hdev);
     if (ret) {
         hid_err(hdev, "magicmouse setup input failed (%d)\n", ret);
@@ -2597,6 +2779,10 @@ static bool razer_accessory_match(struct hid_device *hdev, bool ignore_special_d
     usb_dev = interface_to_usbdev(intf);
 
     switch (usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+        return intf->cur_altsetting->desc.bInterfaceNumber == 2 &&
+               intf->cur_altsetting->desc.bInterfaceProtocol == 0;
+
     case USB_DEVICE_ID_RAZER_FIREFLY_V2:
     case USB_DEVICE_ID_RAZER_FIREFLY_V2_PRO:
     case USB_DEVICE_ID_RAZER_STRIDER_CHROMA:
@@ -2647,6 +2833,7 @@ static int razer_accessory_probe(struct hid_device *hdev, const struct hid_devic
     razer_accessory_init(dev, intf, hdev);
 
     switch(usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_CORE:
     case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
     case USB_DEVICE_ID_RAZER_FIREFLY_V2:
@@ -2742,6 +2929,7 @@ static int razer_accessory_probe(struct hid_device *hdev, const struct hid_devic
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY_HYPERFLUX:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2_PRO:
@@ -2777,6 +2965,7 @@ static int razer_accessory_probe(struct hid_device *hdev, const struct hid_devic
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2_PRO:
@@ -2831,6 +3020,10 @@ static int razer_accessory_probe(struct hid_device *hdev, const struct hid_devic
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_fire);
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_effect_state);
+            fallthrough;
         case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
         case USB_DEVICE_ID_RAZER_THUNDERBOLT_4_DOCK_CHROMA:
         case USB_DEVICE_ID_RAZER_CORE_X_CHROMA:
@@ -2857,6 +3050,7 @@ static int razer_accessory_probe(struct hid_device *hdev, const struct hid_devic
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
         case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
         // Needs to be in "Normal" mode for idle effects to function properly
         case USB_DEVICE_ID_RAZER_CHARGING_PAD_CHROMA:
@@ -2908,6 +3102,7 @@ static void razer_accessory_disconnect(struct hid_device *hdev)
     dev = hid_get_drvdata(hdev);
 
     switch(usb_dev->descriptor.idProduct) {
+    case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
     case USB_DEVICE_ID_RAZER_CORE:
     case USB_DEVICE_ID_RAZER_FIREFLY_V2:
     case USB_DEVICE_ID_RAZER_FIREFLY_V2_PRO:
@@ -2987,6 +3182,7 @@ static void razer_accessory_disconnect(struct hid_device *hdev)
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY_HYPERFLUX:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2_PRO:
@@ -3022,6 +3218,7 @@ static void razer_accessory_disconnect(struct hid_device *hdev)
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
         case USB_DEVICE_ID_RAZER_FIREFLY:
         case USB_DEVICE_ID_RAZER_FIREFLY_V2:
         case USB_DEVICE_ID_RAZER_STRIDER_CHROMA:
@@ -3074,6 +3271,10 @@ static void razer_accessory_disconnect(struct hid_device *hdev)
         }
 
         switch(usb_dev->descriptor.idProduct) {
+        case USB_DEVICE_ID_RAZER_LEVIATHAN_V2:
+            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_state);
+            device_remove_file(&hdev->dev, &dev_attr_matrix_effect_fire);
+            fallthrough;
         case USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION:
             device_remove_file(&hdev->dev, &dev_attr_matrix_effect_starlight);
             break;
@@ -3119,6 +3320,9 @@ static int razer_raw_event(struct hid_device *hdev, struct hid_report *report, u
 {
     struct razer_accessory_device *device = hid_get_drvdata(hdev);
 
+    if (device->usb_pid == USB_DEVICE_ID_RAZER_LEVIATHAN_V2)
+        return 0;
+
     if(size == 16 && data[0] == 0x04) {
         input_report_key(device->input, KEY_PROG1, 0x01);
         input_report_key(device->input, KEY_PROG1, 0x00);
@@ -3148,6 +3352,7 @@ static const struct hid_device_id razer_devices[] = {
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_CHROMA_BASE) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_NOMMO_PRO) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_NOMMO_CHROMA) },
+    { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_LEVIATHAN_V2) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_KRAKEN_KITTY_EDITION) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_CHROMA_ADDRESSABLE_RGB_CONTROLLER) },
     { HID_USB_DEVICE(USB_VENDOR_ID_RAZER,USB_DEVICE_ID_RAZER_MOUSE_BUNGEE_V3_CHROMA) },
