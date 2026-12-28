@@ -81,6 +81,7 @@ class RazerDevice(object):
             'lighting_none': self._has_feature('razer.device.lighting.chroma', 'setNone'),
             'lighting_spectrum': self._has_feature('razer.device.lighting.chroma', 'setSpectrum'),
             'lighting_static': self._has_feature('razer.device.lighting.chroma', 'setStatic'),
+            'lighting_static_mono': self._has_feature('razer.device.lighting.bw2013', 'setStatic'),
             'lighting_blinking': self._has_feature('razer.device.lighting.chroma', 'setBlinking'),
 
             'lighting_starlight_single': self._has_feature('razer.device.lighting.chroma', 'setStarlightSingle'),
