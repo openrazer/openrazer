@@ -129,6 +129,7 @@ class RazerFX(BaseRazerFX):
         super().__init__(serial, capabilities, daemon_dbus)
 
         self._lighting_dbus = _dbus.Interface(self._dbus, "razer.device.lighting.chroma")
+        self._legacy_lighting_dbus = _dbus.Interface(self._dbus, "razer.device.lighting.bw2013")
 
         # all() part basically checks that all dimensions are present (-1 is bad)
         if self.has('led_matrix') and matrix_dims is not None:
@@ -199,6 +200,30 @@ class RazerFX(BaseRazerFX):
         """
         if self.has('spectrum'):
             self._lighting_dbus.setSpectrum()
+        else:
+            raise NotImplementedError()
+
+    def pulsate(self) -> None:
+        """Pulsate the main lighting zone using its fixed color."""
+        if self.has('pulsate'):
+            self._legacy_lighting_dbus.setPulsate()
+        else:
+            raise NotImplementedError()
+
+    def static_mono(self) -> None:
+        """Keep the main lighting zone lit in its fixed color."""
+        if self.has('static_mono'):
+            self._legacy_lighting_dbus.setStatic()
+        else:
+            raise NotImplementedError()
+
+    def blinking(self, red: int, green: int, blue: int) -> None:
+        """Blink the main lighting zone in the given RGB color."""
+        if not all(isinstance(component, int) for component in (red, green, blue)):
+            raise ValueError("RGB components must be integers")
+
+        if self.has('blinking'):
+            self._lighting_dbus.setBlinking(clamp_ubyte(red), clamp_ubyte(green), clamp_ubyte(blue))
         else:
             raise NotImplementedError()
 

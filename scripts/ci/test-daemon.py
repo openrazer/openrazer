@@ -22,6 +22,18 @@ def test_sanity_check_matrix_capabilities(d):
             _test_failed(d.name, e)
 
 
+def test_legacy_lighting_methods(d):
+    try:
+        if d.has("lighting_pulsate"):
+            d.fx.pulsate()
+        if d.has("lighting_static_mono"):
+            d.fx.static_mono()
+        if d.has("lighting_blinking"):
+            d.fx.blinking(0, 255, 0)
+    except Exception as e:
+        _test_failed(d.name, e)
+
+
 def test_wired_wireless_naming():
     # Enforce the (Wired) or (Wireless) suffix naming convention when devices have multiple PIDs
     device_names = list(map(lambda device: device.name, devmgr.devices))
@@ -117,9 +129,7 @@ def test_sysfs_consistency(d):
     check_sysfs("reactive_trigger", "matrix_reactive_trigger")
     check_sysfs("lighting_spectrum", "matrix_effect_spectrum")
     check_any_sysfs(["lighting_starlight_random", "lighting_starlight_single", "lighting_starlight_dual"], ["matrix_effect_starlight"])
-    # Ignore devices that have mono-color razer.device.lighting.bw2013.setStatic()
-    if d._pid not in [0x010d, 0x010e, 0x0113, 0x0118, 0x011a, 0x011b, 0x011c, 0x0202]:
-        check_sysfs("lighting_static", "matrix_effect_static")
+    check_any_sysfs(["lighting_static", "lighting_static_mono"], ["matrix_effect_static"])
     check_sysfs("lighting_wave", "matrix_effect_wave")
     check_sysfs("lighting_wheel", "matrix_effect_wheel")
     check_sysfs("lighting_pulsate", "matrix_effect_pulsate")
@@ -150,6 +160,7 @@ def test_ripple_capable(d):
 
 for d in devmgr.devices:
     test_sanity_check_matrix_capabilities(d)
+    test_legacy_lighting_methods(d)
     test_sysfs_consistency(d)
     test_ripple_capable(d)
 test_wired_wireless_naming()
