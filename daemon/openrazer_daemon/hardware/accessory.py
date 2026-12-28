@@ -152,6 +152,21 @@ class RazerNommoPro(_RazerDeviceBrightnessSuspend):
     DEVICE_IMAGE = "https://assets.razerzone.com/eeimages/support/products/1419/1419_nommo_pro.png"
 
 
+class RazerLeviathanV2(_RazerDeviceBrightnessSuspend):
+    """
+    Class for the Razer Leviathan V2 soundbar
+    """
+    USB_VID = 0x1532
+    USB_PID = 0x0532
+    HAS_MATRIX = True
+    MATRIX_DIMS = [2, 9]
+    METHODS = ['get_device_type_accessory', 'set_static_effect', 'set_wave_effect', 'set_spectrum_effect',
+               'set_none_effect', 'set_breath_random_effect', 'set_breath_single_effect', 'set_breath_dual_effect',
+               'set_custom_effect', 'set_key_row']
+
+    DEVICE_IMAGE = "https://assets2.razerzone.com/images/og-image/razer-leviathan-v2-og-image-v2.jpg"
+
+
 class RazerMouseBungeeV3Chroma(_RazerDeviceBrightnessSuspend):
     """
     Class for the Razer Mouse Bungee V3 Chroma
