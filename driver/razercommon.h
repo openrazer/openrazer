@@ -88,6 +88,7 @@ struct razer_rgb {
     u8 g;
     u8 b;
 };
+static_assert(sizeof(struct razer_rgb) == 3);
 
 union transaction_id_union {
     u8 id;
