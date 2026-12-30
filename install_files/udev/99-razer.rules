@@ -1,3 +1,8 @@
+# Set permissions once a driver has taken over a device. The "add" event below can be too early for that:
+# when several drivers load at boot, the device may still be on its way from hid-generic to its driver.
+ACTION=="bind", SUBSYSTEM=="hid", DRIVER=="razerkbd|razermouse|razerkraken|razeraccessory", \
+    RUN+="razer_mount $env{DRIVER} $kernel"
+
 ACTION!="add", GOTO="razer_end"
 SUBSYSTEMS=="usb|input|hid", ATTRS{idVendor}=="1532", GOTO="razer_vendor"
 GOTO="razer_end"
