@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import dbus  # type: ignore
+from openrazer.client._dbus import Interface as _Interface
 from openrazer.client.devices import RazerDevice, BaseDeviceFactory
 from openrazer.client.devices.mousemat import RazerMousemat
 from openrazer.client.devices.keyboard import RazerKeyboard
@@ -39,7 +40,7 @@ class RazerDeviceFactory(BaseDeviceFactory):
         """
         session_bus = dbus.SessionBus()
         daemon_dbus = session_bus.get_object("org.razer", "/org/razer/device/{0}".format(serial))
-        device_dbus = dbus.Interface(daemon_dbus, "razer.device.misc")
+        device_dbus = _Interface(daemon_dbus, "razer.device.misc")
 
         device_type = device_dbus.getDeviceType()
 

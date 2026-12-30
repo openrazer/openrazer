@@ -2,6 +2,7 @@
 
 import json
 import dbus as _dbus  # type: ignore
+from openrazer.client._dbus import Interface as _Interface
 from openrazer.client.device import RazerDeviceFactory as _RazerDeviceFactory
 from openrazer.client.devices import RazerDevice as _RazerDevice
 
@@ -26,10 +27,10 @@ class DeviceManager(object):
             raise DaemonNotFound("Could not connect to daemon")
 
         # Get interface for daemon methods
-        self._dbus_daemon = _dbus.Interface(self._dbus, "razer.daemon")
+        self._dbus_daemon = _Interface(self._dbus, "razer.daemon")
 
         # Get interface for devices methods
-        self._dbus_devices = _dbus.Interface(self._dbus, "razer.devices")
+        self._dbus_devices = _Interface(self._dbus, "razer.devices")
 
         self._device_serials = self._dbus_devices.getDevices()
         self._devices = []
