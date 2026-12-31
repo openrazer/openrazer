@@ -13,6 +13,7 @@ class RazerBlackSharkV2HyperSpeedWireless(__RazerDevice):
     """MediaTek headset through its HyperSpeed receiver; no startup settings writes."""
     USB_VID = 0x1532
     USB_PID = 0x0565
+    DEVICE_IMAGE = "https://assets2.razerzone.com/images/pnx.assets/16eac26cd230ce343f56af70ec49626a/razer-blackshark-v2-hyperspeed-black-500x500.webp"
     METHODS = ['get_device_type_headset', 'get_battery', 'is_charging', 'get_idle_time', 'set_idle_time',
                'get_headset_sidetone_enabled', 'set_headset_sidetone_enabled',
                'get_headset_sidetone_level', 'set_headset_sidetone_level',
