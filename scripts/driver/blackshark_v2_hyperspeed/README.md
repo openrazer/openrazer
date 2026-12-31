@@ -25,7 +25,7 @@ timeout instead of inventing a battery reading.
 | Sidetone | `sidetone_enabled`, `sidetone_level` | Boolean, 0–15 |
 | EQ stage | `equalizer_enabled` | Boolean |
 | EQ preset | `equalizer_preset` | Flat 0, Game 7, Music 8, Movie 9, Custom 255 |
-| Custom EQ curve | `equalizer_bands` | Ten integer gains, −9 to +6 dB |
+| Custom EQ curve | `equalizer_bands` | Ten integer gains, −12 to +12 dB |
 | Onboard DND flag | `do_not_disturb` | Boolean |
 | Physical microphone mute | `microphone_muted` | Read only |
 | Receiver LED | `dongle_led_mode` | Off 0, Link 1, Battery 2, Warning 3; receiver only |
@@ -36,19 +36,29 @@ has a Python client capability. The factory selects this class only for these tw
 existing headsets retain their existing class and capabilities. Headsets do not receive settings writes during initialization.
 
 EQ frequencies: 31, 63, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz. Band readback is
-the stored custom curve. Selecting a preset enables the EQ stage. Writing a
-custom curve enables EQ, selects Custom, writes gains with the required +5 wire
-offset, waits 40 ms, then selects Custom again to latch the new curve. Neither
-operation sends any undocumented audio-enhancement command.
+the stored custom curve. Wire values for `0x15`/`0x95` are direct two's-complement
+dB values (verified against Synapse captures: flat = ten `0x00` bytes, the Game
+curve matches its UI curve, and Synapse writes `0x0C` for +12 dB). Selecting a
+preset enables the EQ stage. Writing a custom curve enables EQ, selects Custom,
+writes gains directly as signed dB bytes, waits 40 ms, then selects Custom again
+to latch the new curve. Neither operation sends any undocumented
+audio-enhancement command. (Synapse's own capture sequence is shorter: GET `0x1E`,
+SET `0x93`, SET `0x95`; the extra enable/latch writes remain from the original
+hardware validation and are idempotent, but are not required by the captured
+Synapse traffic.)
 
 The kernel serializes the entire EQ operation and all other transactions. It
 validates reply length, payload bounds, checksum, sequence, command, domain and
-acknowledgement, device status byte 1, and setter status payload. The ACK flag means receipt; successful
+acknowledgement (including the ACK flag byte in the reply matcher so unsolicited
+frames cannot complete a request), device status byte 1, and setter status payload. The ACK flag means receipt; successful
 SET replies carry a single zero byte. Unsupported replies return `EOPNOTSUPP`; busy and timeout statuses remain errors.
 An unsuccessful SET payload also returns an I/O error.
-A query times out after 800 ms. Invalid settings are rejected
-before any write. The legacy charge-level ABI remains 0–255; rounding upwards
-preserves the headset's exact integer percentage after the daemon's conversion.
+Each attempt waits 150 ms and transactions retry up to three times with a fresh
+sequence number, so the first frame into a dozing 2.4 GHz link wakes it instead
+of failing the request; worst-case timeout is ~450 ms. Invalid settings are
+rejected before any write. The legacy charge-level ABI remains 0–255; rounding
+upwards preserves integer percent readback after the daemon's conversion
+(91% is stored as 233/255, which the daemon displays as 91%).
 
 These are onboard device controls. Host-side THX processing, firmware flashing,
 and Bluetooth configuration/pairing are outside this driver. DND register read/write is verified; its effect on Bluetooth calls or voice prompts

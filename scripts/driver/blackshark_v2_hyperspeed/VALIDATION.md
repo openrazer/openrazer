@@ -98,3 +98,54 @@ Host-side THX processing and Bluetooth pairing are outside this patch. Battery
 
 The experimental module was loaded temporarily, without persistent installation.
 The production driver/daemon configuration is a separate deployment decision.
+
+## Integration update (2026-12-31)
+
+The patch was rebased onto OpenRazer master `d2ef6275` (the original branch was
+based on `477f4d6d`). Integration changes beyond conflict resolution:
+
+- Added `DEVICE_IMAGE` for both BlackShark classes (fixes the D-Bus
+  `getDeviceImage` `TypeError` reported by TheBlackAbbot in PR #2974 and the
+  empty image in Polychromatic).
+- Added a no-op `device_mode` sysfs attribute so the daemon's generic
+  `getDeviceMode`/`setDeviceMode` endpoints work like on other devices.
+- `wireless_connected` is now created only for the wireless receiver PID.
+- Reply matching now requires the ACK byte (`report[11] == 1`), so unsolicited
+  frames cannot complete a pending request.
+- Transactions retry up to three times with a fresh sequence number and a 150 ms
+  per-attempt wait (adopted from PR #2862's dozing-link fix); observed Synapse
+  reply latency on the receiver was 6–81 ms across the captured files, so 150 ms
+  provides headroom and the worst case is ~450 ms instead of 800 ms per request.
+- EQ band encoding corrected using the user's USB packet captures
+  (`~/Documents/RazerBlackSharkV2HyperSpeed`, 65 request/reply pairs):
+  wire bytes for `0x15`/`0x95` are direct two's-complement dB values, not
+  `dB + 5`. Flat custom curve is ten `0x00` bytes, the captured Game preset
+  (`f9 fb fd fd 03 04 fe fd fd fd`) decodes to −7…+4 dB matching the Synapse
+  GAME curve screenshot, and Synapse writes `0x0C` (+12 dB). The accepted range
+  is now −12…+12 dB (matching the Synapse ±12 dB UI); the previous −9…+6 range
+  and +5 wire offset were wrong. The EQ write ordering itself was not changed;
+  captures show Synapse sending only GET `0x1E`, SET `0x93`, SET `0x95`, so the
+  original enable/latch writes remain an unverified (but hardware-tested)
+  superset.
+- Added a `< 5.10` `sysfs_emit_at()` compat shim, explicit kernel header
+  includes, NULL drvdata guard in `raw_event`, mutex fence in `remove`, and
+  non-empty serial validation.
+- Fake-driver generation made locale-independent (`LC_ALL=C sort`) and wired
+  `headset_serial` now uses the wired PID; fixtures regenerated.
+
+Re-run on the integration tree (unprivileged host, Arch kernel `7.3.11-arch1-2`):
+
+- Kernel modules (all five) built cleanly with `-Wall -Werror`; `modinfo`
+  reports both HID aliases.
+- `test_protocol.c` (with ACK-byte rejection case) passed under ASan/UBSan.
+- `daemon/tests/test_blackshark.py` passed; D-Bus fake-device round-trip
+  (`test_dbus.py`) passed including `device_image`, `headset_serial` and
+  `getDeviceMode`.
+- `scripts/ci/test-daemon.sh` (286 fake devices), `test-auto-generate.sh` and
+  `test-hex-casing.sh` passed. Full daemon suite: only the pre-existing
+  `test_effect_sync` failure.
+
+Not re-run on physical hardware from the integration environment (no root to
+insert the module). The kernel-driver retry/ACK/compat changes and the corrected
+EQ encoding still need a physical read/write test on the headset (both wired and
+wireless) before this integration is submitted upstream.

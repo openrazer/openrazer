@@ -2,11 +2,14 @@
 /* MediaTek-based BlackShark V2 HyperSpeed. USB audio stays with snd_usb_audio. */
 #include <linux/completion.h>
 #include <linux/ctype.h>
+#include <linux/delay.h>
 #include <linux/hid.h>
+#include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
+#include <linux/string.h>
 
 #include "razercommon.h"
 #include "razerblacksharkv2_driver.h"
@@ -27,7 +30,7 @@ struct razer_blacksharkv2_device {
     bool stopped;
 };
 
-enum blackshark_format { VALUE, BOOLEAN, CAPACITY, SECONDS, SERIAL, FIRMWARE, VERSION, NAME, BANDS };
+enum blackshark_format { VALUE, BOOLEAN, CAPACITY, SECONDS, SERIAL, FIRMWARE, VERSION, NAME, BANDS, MODE };
 
 struct blackshark_attribute {
     struct device_attribute attribute;
@@ -46,7 +49,8 @@ static int blackshark_exchange(struct razer_blacksharkv2_device *device, unsigne
 {
     unsigned char *request;
     unsigned long flags;
-    int ret;
+    int ret = -ETIMEDOUT;
+    int attempt;
 
     lockdep_assert_held(&device->lock);
     if (count > BLACKSHARK_MAX_PAYLOAD)
@@ -55,29 +59,43 @@ static int blackshark_exchange(struct razer_blacksharkv2_device *device, unsigne
     if (!request)
         return -ENOMEM;
 
-    spin_lock_irqsave(&device->reply_lock, flags);
-    if (device->stopped) {
+    for (attempt = 0; attempt < BLACKSHARK_QUERY_ATTEMPTS; attempt++) {
+        spin_lock_irqsave(&device->reply_lock, flags);
+        if (device->stopped) {
+            spin_unlock_irqrestore(&device->reply_lock, flags);
+            kfree(request);
+            return -ENODEV;
+        }
+        reinit_completion(&device->received);
+        device->sequence = (device->sequence + 1) & 0x1F;
+        device->command = command;
+        device->pending_domain = domain;
+        device->pending = true;
+        blackshark_prepare(request, device->sequence, domain, command, payload, count);
         spin_unlock_irqrestore(&device->reply_lock, flags);
-        kfree(request);
-        return -ENODEV;
-    }
-    reinit_completion(&device->received);
-    device->sequence = (device->sequence + 1) & 0x1F;
-    device->command = command;
-    device->pending_domain = domain;
-    device->pending = true;
-    blackshark_prepare(request, device->sequence, domain, command, payload, count);
-    spin_unlock_irqrestore(&device->reply_lock, flags);
 
-    ret = hid_hw_output_report(device->hdev, request, BLACKSHARK_REPORT_SIZE);
-    if (ret == -ENOSYS)
-        ret = hid_hw_raw_request(device->hdev, 0x02, request, BLACKSHARK_REPORT_SIZE,
-                                 HID_OUTPUT_REPORT, HID_REQ_SET_REPORT);
-    kfree(request);
-    if (ret >= 0 && ret != BLACKSHARK_REPORT_SIZE)
-        ret = -EIO;
-    if (ret >= 0 && !wait_for_completion_timeout(&device->received, msecs_to_jiffies(800)))
+        ret = hid_hw_output_report(device->hdev, request, BLACKSHARK_REPORT_SIZE);
+        if (ret == -ENOSYS)
+            ret = hid_hw_raw_request(device->hdev, 0x02, request, BLACKSHARK_REPORT_SIZE,
+                                     HID_OUTPUT_REPORT, HID_REQ_SET_REPORT);
+        if (ret >= 0 && ret != BLACKSHARK_REPORT_SIZE)
+            ret = -EIO;
+        if (ret < 0)
+            break;
+
+        if (wait_for_completion_timeout(&device->received,
+                                        msecs_to_jiffies(BLACKSHARK_RESPONSE_TIMEOUT_MS)))
+            break;
+
+        /* A first frame sent into a dozing 2.4 GHz link may be dropped. Clear
+         * the pending state and retry with a fresh sequence number so a late
+         * reply to the dropped attempt cannot satisfy this one. */
+        spin_lock_irqsave(&device->reply_lock, flags);
+        device->pending = false;
+        spin_unlock_irqrestore(&device->reply_lock, flags);
         ret = -ETIMEDOUT;
+    }
+    kfree(request);
 
     spin_lock_irqsave(&device->reply_lock, flags);
     device->pending = false;
@@ -138,6 +156,11 @@ static ssize_t blackshark_read(struct device *dev, struct device_attribute *attr
         return sysfs_emit(buf, "%s\n", DRIVER_VERSION);
     if (field->format == NAME)
         return razer_attr_read_device_type(dev, attr, buf);
+    if (field->format == MODE) {
+        buf[0] = 0x00;
+        buf[1] = 0x00;
+        return 2;
+    }
 
     mutex_lock(&device->lock);
     ret = blackshark_exchange(device, field->local ? 0 : device->domain, field->command, NULL, 0, response);
@@ -149,6 +172,8 @@ static ssize_t blackshark_read(struct device *dev, struct device_attribute *attr
 
     switch (field->format) {
     case SERIAL:
+        if (!ret || !response[0])
+            return -EIO;
         for (i = 0; i < ret && response[i]; i++)
             if (!isprint(response[i]))
                 return -EIO;
@@ -162,7 +187,7 @@ static ssize_t blackshark_read(struct device *dev, struct device_attribute *attr
             return -EIO;
         for (i = 0; i < 10; i++) {
             int gain = (signed char)response[i];
-            if (gain < -9 || gain > 6)
+            if (gain < -12 || gain > 12)
                 return -ERANGE;
             used += sysfs_emit_at(buf, used, "%d%s", gain, i == 9 ? "\n" : " ");
         }
@@ -203,11 +228,11 @@ static int blackshark_parse_bands(const char *buf, size_t count, unsigned char b
         ret = kstrtoint(token, 10, &gain);
         if (ret)
             break;
-        if (gain < -9 || gain > 6) {
+        if (gain < -12 || gain > 12) {
             ret = -ERANGE;
             break;
         }
-        bands[i++] = gain + 5;
+        bands[i++] = (unsigned char)(signed char)gain;
     }
     kfree(copy);
     return ret ? ret : i == 10 ? 0 : -EINVAL;
@@ -222,6 +247,8 @@ static ssize_t blackshark_write(struct device *dev, struct device_attribute *att
     unsigned int value;
     int ret;
 
+    if (field->format == MODE)
+        return count;
     if (memchr(buf, '\0', count))
         return -EINVAL;
     if (field->format == BANDS) {
@@ -271,6 +298,7 @@ static ssize_t blackshark_write(struct device *dev, struct device_attribute *att
 
 BLACKSHARK_ATTR(version, 0440, 0, 0, VERSION, true);
 BLACKSHARK_ATTR(device_type, 0440, 0, 0, NAME, true);
+BLACKSHARK_ATTR(device_mode, 0660, 0, 0, MODE, true);
 BLACKSHARK_ATTR(device_serial, 0440, 0x00, 0, SERIAL, true);
 BLACKSHARK_ATTR(firmware_version, 0440, 0x02, 0, FIRMWARE, true);
 BLACKSHARK_ATTR(headset_serial, 0440, 0x00, 0, SERIAL, false);
@@ -289,7 +317,7 @@ BLACKSHARK_ATTR(wireless_connected, 0440, 0x20, 1, BOOLEAN, true);
 BLACKSHARK_ATTR(dongle_led_mode, 0660, 0x66, 3, VALUE, true);
 
 static struct blackshark_attribute *blackshark_attributes[] = {
-    &dev_attr_version, &dev_attr_device_type, &dev_attr_device_serial, &dev_attr_firmware_version,
+    &dev_attr_version, &dev_attr_device_type, &dev_attr_device_mode, &dev_attr_device_serial, &dev_attr_firmware_version,
     &dev_attr_headset_serial, &dev_attr_headset_firmware_version, &dev_attr_charge_level, &dev_attr_charge_status,
     &dev_attr_device_idle_time, &dev_attr_sidetone_enabled, &dev_attr_sidetone_level, &dev_attr_do_not_disturb,
     &dev_attr_microphone_muted, &dev_attr_equalizer_enabled, &dev_attr_equalizer_preset,
@@ -317,6 +345,9 @@ static int razer_blacksharkv2_probe(struct hid_device *hdev, const struct hid_de
     unsigned int i;
     bool vendor_interface = false;
     int ret;
+
+    if (!hid_is_usb(hdev))
+        return -ENODEV;
 
     ret = hid_parse(hdev);
     if (ret)
@@ -346,6 +377,7 @@ static int razer_blacksharkv2_probe(struct hid_device *hdev, const struct hid_de
 
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_version);
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_type);
+    CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_mode);
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_serial);
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_firmware_version);
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_headset_serial);
@@ -360,9 +392,9 @@ static int razer_blacksharkv2_probe(struct hid_device *hdev, const struct hid_de
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_equalizer_enabled);
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_equalizer_preset);
     CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_equalizer_bands);
-    CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_wireless_connected);
     switch (hdev->product) {
     case USB_DEVICE_ID_RAZER_BLACKSHARK_V2_HYPERSPEED_WIRELESS:
+        CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_wireless_connected);
         CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_dongle_led_mode);
         break;
     case USB_DEVICE_ID_RAZER_BLACKSHARK_V2_HYPERSPEED_WIRED:
@@ -387,6 +419,11 @@ static void razer_blacksharkv2_remove(struct hid_device *hdev)
     device->stopped = true;
     complete_all(&device->received);
     spin_unlock_irqrestore(&device->reply_lock, flags);
+
+    /* Wait out any in-flight sysfs exchange before tearing down HID I/O. */
+    mutex_lock(&device->lock);
+    mutex_unlock(&device->lock);
+
     blackshark_remove_files(device);
     hid_hw_close(hdev);
     hid_hw_stop(hdev);
@@ -396,6 +433,9 @@ static int razer_blacksharkv2_raw_event(struct hid_device *hdev, struct hid_repo
 {
     struct razer_blacksharkv2_device *device = hid_get_drvdata(hdev);
     unsigned long flags;
+
+    if (!device)
+        return 0;
 
     if (!blackshark_reply_valid(data, size))
         return 0;
@@ -427,5 +467,6 @@ static struct hid_driver razer_blacksharkv2_driver = {
 module_hid_driver(razer_blacksharkv2_driver);
 
 MODULE_DESCRIPTION("Razer BlackShark V2 HyperSpeed headset controls");
+MODULE_AUTHOR(DRIVER_AUTHOR);
 MODULE_VERSION(DRIVER_VERSION);
-MODULE_LICENSE("GPL");
+MODULE_LICENSE(DRIVER_LICENSE);

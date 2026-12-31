@@ -34,14 +34,18 @@ with tempfile.TemporaryDirectory(prefix='openrazer-blackshark-dbus-') as folder:
         for d in manager.devices:
             assert d.type == 'headset' and d.battery_level == 100 and d.is_charging
             assert d.headset_firmware_version == 'v1.7.0.0'
+            expected_serial = 'XX000000056E' if d._pid == 0x056E else 'XX0000000565'
+            assert d.headset_serial == expected_serial, (d.headset_serial, expected_serial)
             assert d.device_image == 'https://assets2.razerzone.com/images/pnx.assets/16eac26cd230ce343f56af70ec49626a/razer-blackshark-v2-hyperspeed-black-500x500.webp'
+            mode = d._dbus_interfaces['device'].getDeviceMode()
+            assert isinstance(mode, str), mode
             assert d.has('equalizer') and d.has('sidetone')
             d.sidetone_level = 12
             assert d.sidetone_level == 12
             d.sidetone_enabled = True
             assert d.sidetone_enabled
-            d.equalizer_bands = (-9, -3, 0, 1, 2, 3, 4, 5, 6, 0)
-            assert d.equalizer_bands == (-9, -3, 0, 1, 2, 3, 4, 5, 6, 0)
+            d.equalizer_bands = (-12, -3, 0, 1, 2, 3, 4, 12, 6, 0)
+            assert d.equalizer_bands == (-12, -3, 0, 1, 2, 3, 4, 12, 6, 0)
             d.equalizer_preset = 7
             assert d.equalizer_preset == 7
             d.equalizer_enabled = False

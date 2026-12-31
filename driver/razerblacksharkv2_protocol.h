@@ -10,6 +10,13 @@
 #define BLACKSHARK_MAX_PAYLOAD 48
 #define BLACKSHARK_STATUS_OK 0x02
 #define BLACKSHARK_STATUS_UNSUPPORTED 0x05
+/* Per-attempt reply wait. Observed Synapse replies take 6-81 ms on the 2.4 GHz
+ * receiver, so this leaves headroom while staying below the ~0.3 s idle window
+ * after which the link may drop the first frame (same family behavior as the
+ * BlackShark V2 Pro in PR #2862, which uses 150 ms). */
+#define BLACKSHARK_RESPONSE_TIMEOUT_MS 150
+/* Attempts per transaction before giving up (headset off or out of range). */
+#define BLACKSHARK_QUERY_ATTEMPTS 3
 
 static inline void blackshark_prepare(unsigned char *report, unsigned char seq,
                                       unsigned char domain, unsigned char command,
@@ -46,7 +53,8 @@ static inline bool blackshark_reply_valid(const unsigned char *report, unsigned 
 static inline bool blackshark_reply_matches(const unsigned char *report, unsigned int size,
         unsigned char sequence, unsigned char domain, unsigned char command, bool wired)
 {
-    return blackshark_reply_valid(report, size) && (report[2] & 0x1F) == (sequence & 0x1F) &&
+    return blackshark_reply_valid(report, size) && report[11] == 0x01 &&
+           (report[2] & 0x1F) == (sequence & 0x1F) &&
            /* Wired requests are local, but v1.7 still identifies the replying headset as 0x80. */
            (report[9] == domain || (wired && domain == 0 && report[9] == 0x80)) && report[10] == command;
 }

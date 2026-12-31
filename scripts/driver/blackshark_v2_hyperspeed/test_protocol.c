@@ -32,6 +32,12 @@ int main(void)
     reply[11] = 1;
     checksum_reply(reply);
     assert(blackshark_reply_matches(reply, 64, 0x61, 0x80, 0x21, false));
+    /* A valid-looking frame without the ACK byte must not satisfy a request. */
+    reply[11] = 0;
+    checksum_reply(reply);
+    assert(!blackshark_reply_matches(reply, 64, 0x61, 0x80, 0x21, false));
+    reply[11] = 1;
+    checksum_reply(reply);
     assert(!blackshark_reply_matches(reply, 64, 0x62, 0x80, 0x21, false));
     assert(!blackshark_reply_matches(reply, 64, 0x61, 0, 0x21, false));
     assert(blackshark_reply_matches(reply, 64, 0x61, 0, 0x21, true));

@@ -49,6 +49,8 @@
 #if LINUX_VERSION_CODE < KERNEL_VERSION(5, 10, 0)
 __printf(2, 3)
 int sysfs_emit(char *buf, const char *fmt, ...);
+__printf(3, 4)
+int sysfs_emit_at(char *buf, int at, const char *fmt, ...);
 #endif
 
 /* Some kernel versions have kzalloc_obj() backported, but only with the two-arg

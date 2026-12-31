@@ -60,13 +60,13 @@ class RazerBlackSharkV2HyperSpeed(RazerDevice):
 
     @property
     def equalizer_bands(self) -> tuple[int, ...]:
-        """Ten gains (-9..+6 dB) at 31, 63, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz."""
+        """Ten gains (-12..+12 dB) at 31, 63, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz."""
         return tuple(int(value) for value in self._get_audio('equalizer', 'getEqualizerBands'))
 
     @equalizer_bands.setter
     def equalizer_bands(self, bands: tuple[int, ...]) -> None:
-        if len(bands) != 10 or any(not isinstance(value, int) or not -9 <= value <= 6 for value in bands):
-            raise ValueError('Expected ten integer EQ gains between -9 and +6 dB')
+        if len(bands) != 10 or any(not isinstance(value, int) or not -12 <= value <= 12 for value in bands):
+            raise ValueError('Expected ten integer EQ gains between -12 and +12 dB')
         self._set_audio('equalizer', 'setEqualizerBands', bands)
 
     @property

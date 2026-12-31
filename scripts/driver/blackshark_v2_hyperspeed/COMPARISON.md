@@ -14,9 +14,19 @@ and the following fetched proposals. No commits were cherry-picked from them.
 Alexandre's implementation also disables autosuspend for the shared USB device,
 uses fallback metadata until identity reads succeed, and retries identity lazily.
 We retain the real, stable receiver identity, avoid invented metadata, and leave
-USB autosuspend policy unchanged unless a reproduced V2 failure requires it.
-Neither architecture alone proves sleep/reconnect safety; those are hardware
-acceptance gates.
+USB autosuspend policy unchanged unless a reproduced V2 failure requires it:
+this driver keeps the HID interface open via `hid_hw_open()`, and disabling
+autosuspend on the composite USB device would also pin its sibling audio
+interfaces handled by `snd_usb_audio`.
+
+PR #2862's follow-up fixes for the same 2.4 GHz BlackShark family were reviewed
+and the transport-level lessons applied here: reply matching now requires the
+ACK byte (`report[11] == 1`) and each transaction retries up to three times with
+a fresh sequence number and a 150 ms per-attempt wait, so the first frame into a
+dozing link acts as a wake frame. PR #2862's MXIC-specific pieces (remote-mode
+`0xE1` handshake, `hw_model`, game-EQ presets via unsupported `0x9D`, sidetone
+percentage folding) do not apply to the MediaTek HyperSpeed protocol and were
+not copied.
 
 The new Python device class is selected only for VID `1532`, PIDs `0565/056E`.
 Existing headsets retain their original factory behavior. The proposed audio API
