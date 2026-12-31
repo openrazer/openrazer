@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory(prefix='openrazer-blackshark-dbus-') as folder:
         for d in manager.devices:
             assert d.type == 'headset' and d.battery_level == 100 and d.is_charging
             assert d.headset_firmware_version == 'v1.7.0.0'
+            assert d.device_image == 'https://assets2.razerzone.com/images/pnx.assets/16eac26cd230ce343f56af70ec49626a/razer-blackshark-v2-hyperspeed-black-500x500.webp'
             assert d.has('equalizer') and d.has('sidetone')
             d.sidetone_level = 12
             assert d.sidetone_level == 12
