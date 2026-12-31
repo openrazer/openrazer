@@ -12,5 +12,6 @@ if [ "$all_devices" != "$daemon_devices" ]; then
     exit 1
 fi
 
+PYTHONPATH="pylib" python3 -m unittest discover -s pylib/tests
 PYTHONPATH="pylib:daemon" python3 scripts/ci/test-daemon.py
 PYTHONPATH="pylib:daemon" python3 scripts/ci/test-pids.py

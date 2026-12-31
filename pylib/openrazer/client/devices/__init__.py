@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 import dbus as _dbus  # type: ignore
+from openrazer.client._dbus import Interface as _Interface
 from openrazer.client.fx import RazerFX as _RazerFX
 from xml.etree import ElementTree as _ET
 
@@ -21,8 +22,8 @@ class RazerDevice(object):
         self._available_features = self._get_available_features()
 
         self._dbus_interfaces = {
-            'device': _dbus.Interface(self._dbus, "razer.device.misc"),
-            'brightness': _dbus.Interface(self._dbus, "razer.device.lighting.brightness")
+            'device': _Interface(self._dbus, "razer.device.misc"),
+            'brightness': _Interface(self._dbus, "razer.device.lighting.brightness")
         }
 
         self._name = str(self._dbus_interfaces['device'].getDeviceName())
@@ -226,22 +227,22 @@ class RazerDevice(object):
         self.fx = _RazerFX(serial, capabilities=self._capabilities, daemon_dbus=self._dbus, matrix_dims=self._matrix_dimensions)
 
         if self.has('dpi'):
-            self._dbus_interfaces['dpi'] = _dbus.Interface(self._dbus, "razer.device.dpi")
+            self._dbus_interfaces['dpi'] = _Interface(self._dbus, "razer.device.dpi")
         if self.has('battery'):
-            self._dbus_interfaces['power'] = _dbus.Interface(self._dbus, "razer.device.power")
+            self._dbus_interfaces['power'] = _Interface(self._dbus, "razer.device.power")
         if self.has('game_mode_led'):
-            self._dbus_interfaces['game_mode_led'] = _dbus.Interface(self._dbus, "razer.device.led.gamemode")
+            self._dbus_interfaces['game_mode_led'] = _Interface(self._dbus, "razer.device.led.gamemode")
         if self.has('keyswitch_optimization'):
-            self._dbus_interfaces['keyswitch_optimization'] = _dbus.Interface(self._dbus, "razer.device.misc.keyswitchoptimization")
+            self._dbus_interfaces['keyswitch_optimization'] = _Interface(self._dbus, "razer.device.misc.keyswitchoptimization")
         if self.has('macro_mode_led'):
-            self._dbus_interfaces['macro_mode_led'] = _dbus.Interface(self._dbus, "razer.device.led.macromode")
+            self._dbus_interfaces['macro_mode_led'] = _Interface(self._dbus, "razer.device.led.macromode")
         if self.has('lighting_profile_led_red') or self.has('lighting_profile_led_green') or self.has('lighting_profile_led_blue'):
-            self._dbus_interfaces['profile_led'] = _dbus.Interface(self._dbus, "razer.device.lighting.profile_led")
+            self._dbus_interfaces['profile_led'] = _Interface(self._dbus, "razer.device.lighting.profile_led")
         if self.has('scroll_mode') or self.has('scroll_acceleration') or self.has('scroll_smart_reel'):
-            self._dbus_interfaces['scroll'] = _dbus.Interface(self._dbus, "razer.device.scroll")
+            self._dbus_interfaces['scroll'] = _Interface(self._dbus, "razer.device.scroll")
 
     def _get_available_features(self) -> dict[str, list[str]]:
-        introspect_interface = _dbus.Interface(self._dbus, 'org.freedesktop.DBus.Introspectable')
+        introspect_interface = _Interface(self._dbus, 'org.freedesktop.DBus.Introspectable')
         xml_spec = introspect_interface.Introspect()
         root = _ET.fromstring(xml_spec)
 

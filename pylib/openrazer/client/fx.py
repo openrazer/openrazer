@@ -5,6 +5,7 @@ from typing import Any
 import numpy as _np
 import numpy.typing as _npt
 import dbus as _dbus  # type: ignore
+from openrazer.client._dbus import Interface as _Interface
 # from openrazer.client.constants import WAVE_LEFT, WAVE_RIGHT, REACTIVE_500MS, REACTIVE_1000MS, REACTIVE_1500MS, REACTIVE_2000MS
 from openrazer.client import constants as c
 
@@ -65,7 +66,7 @@ class RazerAdvancedFX(BaseRazerFX):
             daemon_dbus = session_bus.get_object("org.razer", "/org/razer/device/{0}".format(serial))
 
         self._matrix_dims = matrix_dims
-        self._lighting_dbus = _dbus.Interface(daemon_dbus, "razer.device.lighting.chroma")
+        self._lighting_dbus = _Interface(daemon_dbus, "razer.device.lighting.chroma")
 
         self.matrix = Frame(matrix_dims)
 
@@ -123,12 +124,13 @@ class RazerAdvancedFX(BaseRazerFX):
 
 
 class RazerFX(BaseRazerFX):
+    _custom_lighting_dbus: _Interface | None
     advanced: RazerAdvancedFX | None
 
     def __init__(self, serial: str, capabilities: dict[str, bool], daemon_dbus: _dbus.proxies.ProxyObject, matrix_dims: tuple[int, int] | None):
         super().__init__(serial, capabilities, daemon_dbus)
 
-        self._lighting_dbus = _dbus.Interface(self._dbus, "razer.device.lighting.chroma")
+        self._lighting_dbus = _Interface(self._dbus, "razer.device.lighting.chroma")
 
         # all() part basically checks that all dimensions are present (-1 is bad)
         if self.has('led_matrix') and matrix_dims is not None:
@@ -138,7 +140,7 @@ class RazerFX(BaseRazerFX):
 
         # Only keyboards will have ripple set
         if self.has('led_matrix') and self.has('ripple'):
-            self._custom_lighting_dbus = _dbus.Interface(self._dbus, "razer.device.lighting.custom")
+            self._custom_lighting_dbus = _Interface(self._dbus, "razer.device.lighting.custom")
         else:
             self._custom_lighting_dbus = None
 
@@ -494,7 +496,7 @@ class RazerFX(BaseRazerFX):
         if not isinstance(blue, int):
             raise ValueError("Blue is not an integer")
 
-        if self.has('ripple'):
+        if self.has('ripple') and self._custom_lighting_dbus is not None:
             red = clamp_ubyte(red)
             green = clamp_ubyte(green)
             blue = clamp_ubyte(blue)
@@ -516,7 +518,7 @@ class RazerFX(BaseRazerFX):
         if not isinstance(refreshrate, float):
             raise ValueError("Refresh rate is not a float")
 
-        if self.has('ripple_random'):
+        if self.has('ripple_random') and self._custom_lighting_dbus is not None:
             self._custom_lighting_dbus.setRippleRandomColour(refreshrate)
         else:
             raise NotImplementedError()
@@ -637,7 +639,7 @@ class SingleLed(BaseRazerFX):
         super().__init__(serial, capabilities, daemon_dbus)
 
         self._led_name = led_name
-        self._lighting_dbus = _dbus.Interface(self._dbus, "razer.device.lighting.{0}".format(led_name))
+        self._lighting_dbus = _Interface(self._dbus, "razer.device.lighting.{0}".format(led_name))
 
     def _shas(self, item: str) -> bool:
         return self.has('{0}_{1}'.format(self._led_name, item))
@@ -967,7 +969,7 @@ class MiscLighting(BaseRazerFX):
     def __init__(self, serial: str, capabilities: dict[str, bool], daemon_dbus: _dbus.proxies.ProxyObject):
         super().__init__(serial, capabilities, daemon_dbus)
 
-        self._lighting_dbus = _dbus.Interface(self._dbus, "razer.device.lighting.logo")
+        self._lighting_dbus = _Interface(self._dbus, "razer.device.lighting.logo")
 
         if self.has('logo'):
             self._logo = SingleLed(serial, capabilities, daemon_dbus, 'logo')
