@@ -329,7 +329,7 @@ static void blacksharkv2_power_supply_refresh(struct razer_power_supply *rps)
         capacity = 100;
     razer_power_supply_set(rps, capacity,
                            charging ? POWER_SUPPLY_STATUS_CHARGING
-                                    : POWER_SUPPLY_STATUS_DISCHARGING,
+                           : POWER_SUPPLY_STATUS_DISCHARGING,
                            true);
 }
 
