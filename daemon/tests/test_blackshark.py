@@ -45,6 +45,39 @@ class BlackSharkTests(unittest.TestCase):
             blackshark.set_headset_equalizer_bands(device, gains)
             self.assertEqual(blackshark.get_headset_equalizer_bands(device), gains)
 
+    def test_sidetone_stream_helper(self):
+        proc = Mock()
+        proc.poll.return_value = None
+        device = SimpleNamespace(_testing=False, serial="TESTSERIAL")
+        with patch.object(blackshark.shutil, "which", return_value="/usr/bin/parec"), \
+                patch.object(blackshark, "_find_headset_source", return_value="test-source"), \
+                patch.object(blackshark.subprocess, "Popen", return_value=proc) as popen:
+            blackshark._sync_sidetone_stream(device, True)
+            self.assertEqual(popen.call_count, 1)
+            args = popen.call_args.args[0]
+            self.assertIn("--device=test-source", args)
+            blackshark._sync_sidetone_stream(device, True)
+            self.assertEqual(popen.call_count, 1)  # already running, not respawned
+            blackshark._sync_sidetone_stream(device, False)
+            proc.terminate.assert_called_once()
+            self.assertNotIn("TESTSERIAL", blackshark._sidetone_streams)
+
+    def test_find_headset_source_ignores_monitor(self):
+        output = ("1\talsa_output.usb-MediaTek_Inc_Razer_BlackShark.monitor\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n"
+                  "2\talsa_input.usb-MediaTek_Inc_Razer_BlackShark.mono-fallback\tPipeWire\ts16le 1ch 48000Hz\tSUSPENDED\n")
+        result = SimpleNamespace(stdout=output)
+        with patch.object(blackshark.shutil, "which", return_value="/usr/bin/pactl"), \
+                patch.object(blackshark.subprocess, "run", return_value=result):
+            self.assertEqual(blackshark._find_headset_source(),
+                             "alsa_input.usb-MediaTek_Inc_Razer_BlackShark.mono-fallback")
+
+    def test_sidetone_stream_skips_testing_devices(self):
+        with patch.object(blackshark.subprocess, "Popen") as popen:
+            fake = SimpleNamespace(_testing=True, serial="FAKE")
+            blackshark._sync_sidetone_stream(fake, True)
+            blackshark._sync_sidetone_stream(SimpleNamespace(), True)
+            popen.assert_not_called()
+
     def test_wired_capabilities_do_not_advertise_receiver_controls(self):
         wireless = RazerBlackSharkV2HyperSpeedWireless.METHODS
         wired = RazerBlackSharkV2HyperSpeedWired.METHODS

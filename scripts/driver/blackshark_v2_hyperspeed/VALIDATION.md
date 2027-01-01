@@ -140,6 +140,16 @@ v1.6.11.0, kernel `7.3.11-arch1-2`, module loaded with `insmod`:
   opens the device page cleanly and lists the idle_time option, battery shows
   -1% while off.
 
+## Sidetone capture-stream requirement (2027-01-01)
+
+On firmware v1.6.11.0, writing the sidetone registers (0x98/0x99) succeeds and
+reads back, but no sidetone is audible until the headset's USB microphone
+capture stream is active (joining a voice call made it work). Once the capture
+stream stops, sidetone stops again. The daemon now starts/stops a quiet
+`parec` capture stream of the BlackShark PipeWire/Pulse source when
+`sidetone_enabled` is toggled (and on first get if already enabled). Unit tests
+cover the helper and skip fake devices.
+
 ## Integration update (2026-12-31)
 
 The patch was rebased onto OpenRazer master `d2ef6275` (the original branch was

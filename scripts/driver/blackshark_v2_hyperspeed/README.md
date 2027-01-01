@@ -69,7 +69,11 @@ Polychromatic can still list the device; battery notifications ignore the
 -1.0 unknown value as usual.
 
 These are onboard device controls. Host-side THX processing, firmware flashing,
-and Bluetooth configuration/pairing are outside this driver. UPower/KDE battery
+and Bluetooth configuration/pairing are outside this driver. On firmware
+v1.6.11.0 the headset only produces sidetone while its USB microphone capture
+stream is active (e.g. a voice call); the daemon spawns a quiet `parec` capture
+of the headset source while `sidetone_enabled` is true and stops it when
+disabled, so sidetone works without another app holding the mic open. UPower/KDE battery
 support uses the generic `razer_power_supply` helper in `razercommon.{c,h}`
 (borrowed from FalconHeavy57/openrazer PR #1): the headset registers a
 device-scoped `power_supply` refreshed every 30 s with 3-miss tolerance, and

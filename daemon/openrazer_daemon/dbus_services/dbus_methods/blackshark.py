@@ -1,6 +1,86 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Onboard audio controls for the MediaTek BlackShark V2 HyperSpeed."""
+import atexit
+import shutil
+import subprocess
+
 from openrazer_daemon.dbus_services import endpoint
+
+
+# On firmware v1.6.11.0 the headset only outputs sidetone while its USB audio
+# capture stream is active (e.g. a voice call or recording); toggling the HID
+# sidetone bits alone stays silent. While sidetone is enabled, keep one cheap
+# PipeWire/Pulse capture stream open to the headset microphone so the ADC stays
+# running. Keyed by device serial; only used for real (non-test) devices.
+_sidetone_streams = {}
+
+
+def _find_headset_source():
+    pactl = shutil.which('pactl')
+    if not pactl:
+        return None
+    try:
+        result = subprocess.run([pactl, 'list', 'short', 'sources'], capture_output=True,
+                                text=True, timeout=3, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in result.stdout.splitlines():
+        parts = line.split('\t')
+        if len(parts) >= 2 and 'blackshark' in parts[1].lower() and not parts[1].endswith('.monitor'):
+            return parts[1]
+    return None
+
+
+def _stop_sidetone_stream(key):
+    proc = _sidetone_streams.pop(key, None)
+    if proc is None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=2)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _start_sidetone_stream(key):
+    proc = _sidetone_streams.get(key)
+    if proc is not None and proc.poll() is None:
+        return proc
+    parec = shutil.which('parec')
+    source = _find_headset_source()
+    if not parec or not source:
+        return None
+    try:
+        proc = subprocess.Popen(
+            [parec, '--client-name=openrazer-sidetone', '--device=' + source,
+             '--raw', '--format=s16le', '--rate=48000', '--channels=1'],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+    _sidetone_streams[key] = proc
+    return proc
+
+
+def _sync_sidetone_stream(device, enabled):
+    # Fake/test devices do not have real audio hardware.
+    if getattr(device, '_testing', True):
+        return
+    key = getattr(device, 'serial', None)
+    if not key:
+        return
+    if enabled:
+        _start_sidetone_stream(key)
+    else:
+        _stop_sidetone_stream(key)
+
+
+@atexit.register
+def _stop_all_sidetone_streams():
+    for key in list(_sidetone_streams):
+        _stop_sidetone_stream(key)
 
 
 def _read(self, name):
@@ -16,12 +96,15 @@ def _write(self, name, value):
 
 @endpoint('razer.device.audio.blacksharkv2', 'getSidetoneEnabled', out_sig='b')
 def get_headset_sidetone_enabled(self):
-    return bool(int(_read(self, 'sidetone_enabled')))
+    enabled = bool(int(_read(self, 'sidetone_enabled')))
+    _sync_sidetone_stream(self, enabled)
+    return enabled
 
 
 @endpoint('razer.device.audio.blacksharkv2', 'setSidetoneEnabled', in_sig='b')
 def set_headset_sidetone_enabled(self, enabled):
     _write(self, 'sidetone_enabled', int(enabled))
+    _sync_sidetone_stream(self, bool(enabled))
 
 
 @endpoint('razer.device.audio.blacksharkv2', 'getSidetoneLevel', out_sig='y')
