@@ -22,12 +22,17 @@ class BatteryNotifier(threading.Thread):
         self.event = threading.Event()
         self.frequency = 0
         self.percent = 0
+        # 0 disables the opt-in charge reminder. 1-100 is the percentage
+        # at which one notification is shown per charging cycle.
+        self.charged_percent = 0
+        self._charge_notified = False
 
         self._shutdown = False
         self._device_name = device_name
 
         # Could save reference to parent but only need battery level function
         self._get_battery_func = parent.getBattery
+        self._get_charging_func = getattr(parent, 'isCharging', None)
 
         self._last_notify_time = datetime.datetime(1970, 1, 1)
 
@@ -55,6 +60,38 @@ class BatteryNotifier(threading.Thread):
         except subprocess.CalledProcessError as e:
             self._logger.warning(f"Failed to show notification: {e.output.strip()}")
 
+    def _read_charging(self):
+        """
+        Return True or False, or None when the device cannot report it.
+
+        A missing or unreadable status must not raise. The low-battery path
+        keeps running, and the charge reminder stays quiet instead of repeating.
+        """
+        if self._get_charging_func is None:
+            return None
+        try:
+            return bool(self._get_charging_func())
+        except (AttributeError, OSError, TypeError, ValueError):
+            self._logger.debug("Could not read charging status", exc_info=True)
+            return None
+
+    def _charge_reminder_due(self, battery_level, charging):
+        """
+        Opt-in unplug reminder.
+
+        The fully charged copy used to be chosen inside the low-battery
+        comparison, so it never ran unless battery_notifier_percent was 100.
+        This fires once per charging cycle and is not repeated at frequency.
+        """
+        threshold = self.charged_percent
+        if isinstance(threshold, bool) or not isinstance(threshold, int):
+            return False
+        if threshold <= 0 or threshold > 100:
+            return False
+        if charging is not True or self._charge_notified:
+            return False
+        return battery_level >= float(threshold)
+
     def notify_battery(self):
         now = datetime.datetime.now()
 
@@ -71,6 +108,15 @@ class BatteryNotifier(threading.Thread):
                 # Sleep a bit so we don't spam the device with requests.
                 time.sleep(10)
                 return
+
+            # Only poll charge_status when the reminder is enabled. The default
+            # of 0 keeps the previous low-battery behaviour, including its I/O.
+            charging = None
+            threshold = self.charged_percent
+            if not isinstance(threshold, bool) and isinstance(threshold, int) and 0 < threshold <= 100:
+                charging = self._read_charging()
+                if charging is False:
+                    self._charge_notified = False
 
             # Update the last notified time so that we alert in the configured frequency.
             self._last_notify_time = now
@@ -96,6 +142,12 @@ class BatteryNotifier(threading.Thread):
 
             if battery_level <= self.percent:
                 self.show_notification(summary=title, message=message, icon=icon)
+            elif self._charge_reminder_due(battery_level, charging):
+                if battery_level != 100.0:
+                    message = "Battery has reached {0}%".format(battery_percent)
+                icon = "battery-full"
+                self.show_notification(summary=title, message=message, icon=icon)
+                self._charge_notified = True
 
     def run(self):
         """
@@ -167,3 +219,19 @@ class BatteryManager(object):
     @percent.setter
     def percent(self, percent):
         self._battery_thread.percent = percent
+
+    @property
+    def charged_percent(self):
+        return self._battery_thread.charged_percent
+
+    @charged_percent.setter
+    def charged_percent(self, charged_percent):
+        try:
+            value = int(charged_percent)
+        except (TypeError, ValueError):
+            value = 0
+        # bool is a subclass of int. Reject it so True does not mean 1%.
+        if isinstance(charged_percent, bool) or value < 0 or value > 100:
+            self._logger.warning("battery_notifier_charged_percent %s is outside 0-100, disabling the charge reminder", charged_percent)
+            value = 0
+        self._battery_thread.charged_percent = value

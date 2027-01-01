@@ -66,6 +66,11 @@ This flag specifies how often the notification with the remaining battery level 
 This flag specifies what battery percentage the device should reach before sending notifications.\&
 .PP
 .RE
+\fBbattery_notifier_charged_percent\fR \fIint\fR
+.RS 4
+This flag specifies the battery percentage at which one notification is shown while the device is charging.\& 0 disables the reminder, and is the default.\& The notification is sent once per charging cycle, when the level reaches this percentage, and is not repeated at battery_notifier_freq.\& It does not depend on battery_notifier_percent, so a full charge can be reported without setting that threshold to 100.\&
+.PP
+.RE
 \fBrestore_persistence\fR \fIbool\fR
 .RS 4
 This flag specifies whether effects saved in persistence.\&conf should be applied when the daemon starts.\&

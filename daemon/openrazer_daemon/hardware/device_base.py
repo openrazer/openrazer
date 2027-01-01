@@ -1091,6 +1091,7 @@ class RazerDevice(DBusService):
         self._battery_manager.active = self.config.getboolean('Startup', 'battery_notifier', fallback=False)
         self._battery_manager.frequency = self.config.getint('Startup', 'battery_notifier_freq', fallback=10 * 60)
         self._battery_manager.percent = self.config.getint('Startup', 'battery_notifier_percent', fallback=33)
+        self._battery_manager.charged_percent = self.config.getint('Startup', 'battery_notifier_charged_percent', fallback=0)
 
     def get_vid_pid(self):
         """
