@@ -251,7 +251,7 @@ class RazerKrakenV4Wireless(__RazerDeviceBrightnessSuspend):
                'set_custom_effect', 'set_key_row',
                'get_battery', 'is_charging']
 
-    DEVICE_IMAGE = "https://assets2.razerzone.com/images/pnx.assets/018f70f57ebbbad05ccd47c81695aa89/razer-kraken-v4-comparison-500x500.webp"
+    DEVICE_IMAGE = "https://dl.razerzone.com/src2/14265/14265-1-en-v1.png"
 
 
 class RazerKrakenV4Wired(RazerKrakenV4Wireless):
