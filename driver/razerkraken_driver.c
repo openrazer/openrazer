@@ -452,7 +452,7 @@ static ssize_t razer_kraken_v4_read_firmware_version(struct razer_kraken_device 
 /**
  * Read device file "charge_level"
  *
- * Returns 0-255, or 0 if the headset doesn't answer
+ * Returns 0-255, or -1 if the battery level is unavailable
  */
 static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_attribute *attr, char *buf)
 {
@@ -465,7 +465,7 @@ static ssize_t razer_attr_read_charge_level(struct device *dev, struct device_at
     mutex_unlock(&device->lock);
 
     if (ret || percent > 100)
-        percent = 0;
+        return sysfs_emit(buf, "-1\n");
 
     // Rounded up: the daemon scales back to percent and clients truncate
     return sysfs_emit(buf, "%d\n", DIV_ROUND_UP(percent * 255, 100));
