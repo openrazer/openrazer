@@ -222,6 +222,7 @@ struct razer_kraken_v4 {
     spinlock_t reply_lock;
     struct completion reply_done;
     struct razer_kraken_v4_report reply;
+    size_t reply_min_len; // Minimum number of parameter bytes required by the reader
     unsigned char reply_command;
     bool reply_wanted;
 

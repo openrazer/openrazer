@@ -243,7 +243,7 @@ static int razer_kraken_v4_set(struct razer_kraken_v4 *v4, unsigned char command
 }
 
 /**
- * Send a "get" command and copy "len" bytes of the reply. The caller holds device->lock.
+ * Send a "get" command and copy up to "len" bytes of the reply. The caller holds device->lock.
  */
 static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command, unsigned char *out, size_t len)
 {
@@ -253,6 +253,7 @@ static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command
     spin_lock_irqsave(&v4->reply_lock, flags);
     reinit_completion(&v4->reply_done);
     v4->reply_command = command;
+    v4->reply_min_len = command == KRAKEN_V4_CMD_SERIAL ? 1 : len;
     v4->reply_wanted = true;
     spin_unlock_irqrestore(&v4->reply_lock, flags);
 
@@ -265,7 +266,7 @@ static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command
     v4->reply_wanted = false;
     if (!ret) {
         if (v4->reply.status == RAZER_CMD_SUCCESSFUL || v4->reply.status == 0x00)
-            memcpy(out, &v4->reply.arguments[3], len);
+            memcpy(out, &v4->reply.arguments[3], min_t(size_t, len, v4->reply.arguments[2]));
         else
             ret = -EIO;
     }
@@ -354,6 +355,19 @@ static int razer_kraken_v4_show_custom(struct razer_kraken_device *device)
     return ret;
 }
 
+static bool razer_kraken_v4_valid_payload(const struct razer_kraken_v4_report *reply, size_t min_len)
+{
+    u8 len = reply->arguments[2];
+
+    // Error replies need no payload. Let the waiting reader handle the status.
+    if (reply->status != RAZER_CMD_SUCCESSFUL && reply->status != 0x00)
+        return true;
+
+    // data_size includes the target and three argument header bytes. Allow trailing data.
+    return len >= min_len && len <= sizeof(reply->arguments) - 3 &&
+           reply->data_size >= len + 4 && reply->data_size <= sizeof(reply->arguments) + 1;
+}
+
 static void razer_kraken_v4_raw_event(struct razer_kraken_v4 *v4, const u8 *data, int size)
 {
     const struct razer_kraken_v4_report *reply = (const void *)data;
@@ -370,7 +384,8 @@ static void razer_kraken_v4_raw_event(struct razer_kraken_v4 *v4, const u8 *data
     spin_lock_irqsave(&v4->reply_lock, flags);
     // The headset also sends unsolicited events, and "busy" before an answer
     if (v4->reply_wanted && reply->arguments[0] == v4->reply_command &&
-        reply->arguments[1] == 0x01 && reply->status != RAZER_CMD_BUSY) {
+        reply->arguments[1] == 0x01 && reply->status != RAZER_CMD_BUSY &&
+        razer_kraken_v4_valid_payload(reply, v4->reply_min_len)) {
         v4->reply = *reply;
         v4->reply_wanted = false;
         complete(&v4->reply_done);
@@ -417,7 +432,7 @@ static void razer_kraken_v4_free(struct razer_kraken_device *device)
 
 static ssize_t razer_kraken_v4_read_serial(struct razer_kraken_device *device, char *buf)
 {
-    unsigned char raw[KRAKEN_V4_SERIAL_LEN];
+    unsigned char raw[KRAKEN_V4_SERIAL_LEN] = {0};
     ssize_t ret;
     int i;
 
