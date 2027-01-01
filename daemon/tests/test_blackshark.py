@@ -31,7 +31,7 @@ class BlackSharkTests(unittest.TestCase):
         with patch.object(blackshark, '_write') as write:
             for name, value in (('sidetone_level', -1), ('sidetone_level', 16), ('dongle_led_mode', 4),
                                 ('equalizer_preset', 1), ('equalizer_bands', [0] * 9),
-                                ('equalizer_bands', [13] * 10), ('equalizer_bands', [-13] * 10),
+                                ('equalizer_bands', [7] * 10), ('equalizer_bands', [-10] * 10),
                                 ('equalizer_bands', [0.5] * 10)):
                 with self.assertRaises(ValueError):
                     getattr(blackshark, 'set_headset_' + name)(device, value)
@@ -41,7 +41,7 @@ class BlackSharkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             device = SimpleNamespace(get_driver_path=lambda name: root / name)
-            gains = [-12, -3, 0, 1, 2, 3, 4, 5, 12, 0]
+            gains = [-9, -3, 0, 1, 2, 3, 4, 5, 6, 0]
             blackshark.set_headset_equalizer_bands(device, gains)
             self.assertEqual(blackshark.get_headset_equalizer_bands(device), gains)
 
@@ -60,8 +60,8 @@ class BlackSharkTests(unittest.TestCase):
         device = RazerBlackSharkV2HyperSpeed.__new__(RazerBlackSharkV2HyperSpeed)
         device.has = lambda capability: capability == 'equalizer'
         device._audio = Mock()
-        device._audio.getEqualizerBands.return_value = [-12, 0, 1, 2, 3, 4, 5, 12, 0, 0]
-        self.assertEqual(device.equalizer_bands, (-12, 0, 1, 2, 3, 4, 5, 12, 0, 0))
+        device._audio.getEqualizerBands.return_value = [-9, 0, 1, 2, 3, 4, 5, 6, 0, 0]
+        self.assertEqual(device.equalizer_bands, (-9, 0, 1, 2, 3, 4, 5, 6, 0, 0))
         device.equalizer_preset = 7
         device._audio.setEqualizerPreset.assert_called_once_with(7)
         with self.assertRaises(NotImplementedError):
@@ -69,9 +69,9 @@ class BlackSharkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             device.equalizer_bands = (0,) * 9
         with self.assertRaises(ValueError):
-            device.equalizer_bands = (-13,) + (0,) * 9
+            device.equalizer_bands = (-10,) + (0,) * 9
         with self.assertRaises(ValueError):
-            device.equalizer_bands = (13,) + (0,) * 9
+            device.equalizer_bands = (7,) + (0,) * 9
 
 
 if __name__ == '__main__':

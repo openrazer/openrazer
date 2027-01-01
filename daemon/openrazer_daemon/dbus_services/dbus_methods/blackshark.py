@@ -65,8 +65,8 @@ def get_headset_equalizer_bands(self):
 
 @endpoint('razer.device.audio.blacksharkv2', 'setEqualizerBands', in_sig='ai')
 def set_headset_equalizer_bands(self, bands):
-    if len(bands) != 10 or any(not isinstance(value, int) or not -12 <= value <= 12 for value in bands):
-        raise ValueError('Expected ten integer EQ gains between -12 and +12 dB')
+    if len(bands) != 10 or any(not isinstance(value, int) or not -9 <= value <= 6 for value in bands):
+        raise ValueError('Expected ten integer EQ gains between -9 and +6 dB')
     _write(self, 'equalizer_bands', ' '.join(str(value) for value in bands))
 
 

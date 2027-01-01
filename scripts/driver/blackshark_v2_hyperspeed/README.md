@@ -25,7 +25,7 @@ timeout instead of inventing a battery reading.
 | Sidetone | `sidetone_enabled`, `sidetone_level` | Boolean, 0–15 |
 | EQ stage | `equalizer_enabled` | Boolean |
 | EQ preset | `equalizer_preset` | Flat 0, Game 7, Music 8, Movie 9, Custom 255 |
-| Custom EQ curve | `equalizer_bands` | Ten integer gains, −12 to +12 dB |
+| Custom EQ curve | `equalizer_bands` | Ten integer gains, −9 to +6 dB |
 | Onboard DND flag | `do_not_disturb` | Boolean |
 | Physical microphone mute | `microphone_muted` | Read only |
 | Receiver LED | `dongle_led_mode` | Off 0, Link 1, Battery 2, Warning 3; receiver only |
@@ -36,16 +36,20 @@ has a Python client capability. The factory selects this class only for these tw
 existing headsets retain their existing class and capabilities. Headsets do not receive settings writes during initialization.
 
 EQ frequencies: 31, 63, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz. Band readback is
-the stored custom curve. Wire values for `0x15`/`0x95` are direct two's-complement
-dB values (verified against Synapse captures: flat = ten `0x00` bytes, the Game
-curve matches its UI curve, and Synapse writes `0x0C` for +12 dB). Selecting a
-preset enables the EQ stage. Writing a custom curve enables EQ, selects Custom,
-writes gains directly as signed dB bytes, waits 40 ms, then selects Custom again
-to latch the new curve. Neither operation sends any undocumented
-audio-enhancement command. (Synapse's own capture sequence is shorter: GET `0x1E`,
-SET `0x93`, SET `0x95`; the extra enable/latch writes remain from the original
-hardware validation and are idempotent, but are not required by the captured
-Synapse traffic.)
+the stored custom curve in signed dB, range −9 to +6 dB. The `0x95` SET payload
+uses a +5 wire offset: writing `gain + 5` reads back as `gain`. Verified on a
+v1.6.11.0 receiver/headset: writing direct signed values `W` returned
+`clamp(W − 5, −9, +6)` (e.g. `-7…+4` returned `-9,-9,-8,-8,-2,-1,-7,-8,-8,-8`,
+and `-12…+12` returned `-9,-9,-9,-5,0,6,6,-4,-6,1`), proving both the +5 SET
+offset and the −9/+6 hardware clamp. (The Synapse captures send UI values in a
+±12 scale on the wire; they are not the stored dB values returned by `0x15`.)
+Selecting a preset enables the EQ stage. Writing a custom curve enables EQ,
+selects Custom, writes gains with the required +5 offset, waits 40 ms, then
+selects Custom again to latch the new curve. Neither operation sends any
+undocumented audio-enhancement command. (Synapse's own capture sequence is
+shorter: GET `0x1E`, SET `0x93`, SET `0x95`; the extra enable/latch writes remain
+from the original hardware validation and are idempotent, but are not required
+by the captured Synapse traffic.)
 
 The kernel serializes the entire EQ operation and all other transactions. It
 validates reply length, payload bounds, checksum, sequence, command, domain and

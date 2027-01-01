@@ -187,7 +187,7 @@ static ssize_t blackshark_read(struct device *dev, struct device_attribute *attr
             return -EIO;
         for (i = 0; i < 10; i++) {
             int gain = (signed char)response[i];
-            if (gain < -12 || gain > 12)
+            if (gain < -9 || gain > 6)
                 return -ERANGE;
             used += sysfs_emit_at(buf, used, "%d%s", gain, i == 9 ? "\n" : " ");
         }
@@ -228,11 +228,12 @@ static int blackshark_parse_bands(const char *buf, size_t count, unsigned char b
         ret = kstrtoint(token, 10, &gain);
         if (ret)
             break;
-        if (gain < -12 || gain > 12) {
+        if (gain < -9 || gain > 6) {
             ret = -ERANGE;
             break;
         }
-        bands[i++] = (unsigned char)(signed char)gain;
+        /* Hardware applies a -5 offset on SET: wire value gain+5 reads back as gain. */
+        bands[i++] = gain + 5;
     }
     kfree(copy);
     return ret ? ret : i == 10 ? 0 : -EINVAL;

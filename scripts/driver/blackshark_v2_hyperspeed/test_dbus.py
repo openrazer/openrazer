@@ -44,8 +44,8 @@ with tempfile.TemporaryDirectory(prefix='openrazer-blackshark-dbus-') as folder:
             assert d.sidetone_level == 12
             d.sidetone_enabled = True
             assert d.sidetone_enabled
-            d.equalizer_bands = (-12, -3, 0, 1, 2, 3, 4, 12, 6, 0)
-            assert d.equalizer_bands == (-12, -3, 0, 1, 2, 3, 4, 12, 6, 0)
+            d.equalizer_bands = (-9, -3, 0, 1, 2, 3, 4, 6, 5, 0)
+            assert d.equalizer_bands == (-9, -3, 0, 1, 2, 3, 4, 6, 5, 0)
             d.equalizer_preset = 7
             assert d.equalizer_preset == 7
             d.equalizer_enabled = False

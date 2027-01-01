@@ -99,6 +99,30 @@ Host-side THX processing and Bluetooth pairing are outside this patch. Battery
 The experimental module was loaded temporarily, without persistent installation.
 The production driver/daemon configuration is a separate deployment decision.
 
+## Integration hardware validation (2026-12-31, firmware v1.6.11.0)
+
+Tested on a retail 1532:0565 receiver + headset, both reporting firmware
+v1.6.11.0, kernel `7.3.11-arch1-2`, module loaded with `insmod`:
+
+- Module auto-bound on load; udev rule changed attributes to `root:plugdev`.
+- Readbacks: `device_type` correct, `device_serial`/`headset_serial`
+  `HN2448D31602893`, firmware `v1.6.11.0`, `wireless_connected=1` when powered
+  on (0 and all headset commands `ETIMEDOUT` after ~480 ms when powered off),
+  `charge_level=240` (daemon shows 94%), `charge_status=0`,
+  `device_idle_time=900`, sidetone off/3, DND 0, `microphone_muted=0`,
+  `equalizer_enabled=1`, `equalizer_preset=7`,
+  `equalizer_bands=-5 -5 -5 -5 -5 -5 -5 -5 -5 -5`, `dongle_led_mode=2`.
+- Write/read round-trips all passed: sidetone level 0/15 and enable 0/1, DND 0/1,
+  idle 120/600 s, presets 7/8/9/0, dongle LED 1/2. EQ bands round-trip with
+  the +5 offset (game curve `-7 -5 -3 -3 3 4 -2 -3 -3 -3` and extremes
+  `-9 -8 -5 0 5 6 6 1 -1 6`); a +7 gain is rejected and leaves the curve intact.
+- Raw-wire probe confirmed the offset/clamp: sending direct signed values `W`
+  returns `clamp(W - 5, -9, +6)` for every band.
+- Daemon/pylib run from the branch on a private bus discovered the device and
+  returned battery 94%, charging False, identity/firmware/image, `getDeviceMode`
+  `0:0`, and successfully set/read/restore EQ bands, preset and sidetone.
+  All original device settings were restored and verified after testing.
+
 ## Integration update (2026-12-31)
 
 The patch was rebased onto OpenRazer master `d2ef6275` (the original branch was
@@ -116,14 +140,14 @@ based on `477f4d6d`). Integration changes beyond conflict resolution:
   per-attempt wait (adopted from PR #2862's dozing-link fix); observed Synapse
   reply latency on the receiver was 6–81 ms across the captured files, so 150 ms
   provides headroom and the worst case is ~450 ms instead of 800 ms per request.
-- EQ band encoding corrected using the user's USB packet captures
-  (`~/Documents/RazerBlackSharkV2HyperSpeed`, 65 request/reply pairs):
-  wire bytes for `0x15`/`0x95` are direct two's-complement dB values, not
-  `dB + 5`. Flat custom curve is ten `0x00` bytes, the captured Game preset
-  (`f9 fb fd fd 03 04 fe fd fd fd`) decodes to −7…+4 dB matching the Synapse
-  GAME curve screenshot, and Synapse writes `0x0C` (+12 dB). The accepted range
-  is now −12…+12 dB (matching the Synapse ±12 dB UI); the previous −9…+6 range
-  and +5 wire offset were wrong. The EQ write ordering itself was not changed;
+- EQ band encoding: the original PR value (write `gain + 5`, read back signed dB,
+  range −9…+6) was re-validated on real v1.6.11.0 hardware after a capture-only
+  analysis briefly suggested direct signed values on a ±12 scale. Direct writes
+  returned `clamp(W − 5, −9, +6)` (game curve `-7…+4` read back
+  `-9,-9,-8,-8,-2,-1,-7,-8,-8,-8`; extremes `-12…+12` hit the −9/+6 clamp), so
+  the PR's +5 SET offset and −9/+6 range are correct and were restored. The
+  captures' raw ±12 values are the Synapse UI/wire scale, not the stored dB
+  curve returned by `0x15`. The EQ write ordering itself was not changed;
   captures show Synapse sending only GET `0x1E`, SET `0x93`, SET `0x95`, so the
   original enable/latch writes remain an unverified (but hardware-tested)
   superset.
