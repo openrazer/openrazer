@@ -62,7 +62,11 @@ sequence number, so the first frame into a dozing 2.4 GHz link wakes it instead
 of failing the request; worst-case timeout is ~450 ms. Invalid settings are
 rejected before any write. The legacy charge-level ABI remains 0–255; rounding
 upwards preserves integer percent readback after the daemon's conversion
-(91% is stored as 233/255, which the daemon displays as 91%).
+(91% is stored as 233/255, which the daemon displays as 91%). When the headset
+is powered off and battery reads time out, the shared daemon battery
+endpoints return unknown (-1.0 battery, not charging) instead of raising, so
+Polychromatic can still list the device; battery notifications ignore the
+-1.0 unknown value as usual.
 
 These are onboard device controls. Host-side THX processing, firmware flashing,
 and Bluetooth configuration/pairing are outside this driver. DND register read/write is verified; its effect on Bluetooth calls or voice prompts
