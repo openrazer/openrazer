@@ -26,6 +26,7 @@ struct razer_blacksharkv2_device {
     unsigned char pending_domain;
     unsigned char reply[BLACKSHARK_REPORT_SIZE];
     unsigned int files_created;
+    struct razer_power_supply power_supply;
     bool pending;
     bool stopped;
 };
@@ -291,6 +292,47 @@ static ssize_t blackshark_write(struct device *dev, struct device_attribute *att
     return ret < 0 ? ret : count;
 }
 
+#define BLACKSHARK_POWER_SUPPLY_REFRESH_MS 30000
+
+/*
+ * Refresh callback for the power_supply battery exposed to UPower. Runs on a
+ * delayed work so power_supply reads never block on the headset. The exchange
+ * path is already quiet on timeouts and serialised by device->lock against
+ * sysfs readers and the daemon.
+ */
+static void blacksharkv2_power_supply_refresh(struct razer_power_supply *rps)
+{
+    struct razer_blacksharkv2_device *device = rps->drv_data;
+    unsigned char response[BLACKSHARK_MAX_PAYLOAD] = {0};
+    unsigned char capacity = 0, charging = 0;
+    bool ok = false;
+    int ret;
+
+    mutex_lock(&device->lock);
+    ret = blackshark_exchange(device, device->domain, 0x21, NULL, 0, response);
+    if (ret >= 1) {
+        capacity = response[0];
+        memset(response, 0, sizeof(response));
+        ret = blackshark_exchange(device, device->domain, 0x2A, NULL, 0, response);
+        if (ret >= 1) {
+            charging = response[0];
+            ok = true;
+        }
+    }
+    mutex_unlock(&device->lock);
+
+    if (!ok) {
+        razer_power_supply_query_failed(rps);
+        return;
+    }
+    if (capacity > 100)
+        capacity = 100;
+    razer_power_supply_set(rps, capacity,
+                           charging ? POWER_SUPPLY_STATUS_CHARGING
+                                    : POWER_SUPPLY_STATUS_DISCHARGING,
+                           true);
+}
+
 #define BLACKSHARK_ATTR(_name, _mode, _command, _maximum, _format, _local) \
     static struct blackshark_attribute dev_attr_##_name = { \
         .attribute = __ATTR(_name, _mode, blackshark_read, (_mode & 0220) ? blackshark_write : NULL), \
@@ -401,6 +443,16 @@ static int razer_blacksharkv2_probe(struct hid_device *hdev, const struct hid_de
     case USB_DEVICE_ID_RAZER_BLACKSHARK_V2_HYPERSPEED_WIRED:
         break;
     }
+
+    /* Expose the battery to UPower so the desktop's native battery tray lists
+     * the headset. Failure is not fatal: sysfs and the daemon still work. */
+    ret = razer_power_supply_register(&device->power_supply, &hdev->dev, device,
+                                      "Razer BlackShark V2 HyperSpeed",
+                                      blacksharkv2_power_supply_refresh,
+                                      BLACKSHARK_POWER_SUPPLY_REFRESH_MS,
+                                      RAZER_POWER_SUPPLY_ABSENT_AFTER);
+    if (ret)
+        hid_warn(hdev, "failed to register power_supply: %d\n", ret);
     return 0;
 
 exit_files:
@@ -420,6 +472,9 @@ static void razer_blacksharkv2_remove(struct hid_device *hdev)
     device->stopped = true;
     complete_all(&device->received);
     spin_unlock_irqrestore(&device->reply_lock, flags);
+
+    /* The refresh worker does HID I/O, so stop it before hw is closed. */
+    razer_power_supply_unregister(&device->power_supply);
 
     /* Wait out any in-flight sysfs exchange before tearing down HID I/O. */
     mutex_lock(&device->lock);

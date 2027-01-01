@@ -69,7 +69,14 @@ Polychromatic can still list the device; battery notifications ignore the
 -1.0 unknown value as usual.
 
 These are onboard device controls. Host-side THX processing, firmware flashing,
-and Bluetooth configuration/pairing are outside this driver. DND register read/write is verified; its effect on Bluetooth calls or voice prompts
+and Bluetooth configuration/pairing are outside this driver. UPower/KDE battery
+support uses the generic `razer_power_supply` helper in `razercommon.{c,h}`
+(borrowed from FalconHeavy57/openrazer PR #1): the headset registers a
+device-scoped `power_supply` refreshed every 30 s with 3-miss tolerance, and
+`70-sound-card-razer.hwdb` classifies the USB sound card as a headset for
+1532:0565/056e so UPower/Solid expose it as a battery. When the headset is
+powered off the battery shows unknown after the tolerance expires. DND register
+read/write is verified; its effect on Bluetooth calls or voice prompts
 is not claimed without a separate behavioral test.
 
 The reference projects label `0x1D/0x9D` as an audio-enhancement switch, but real

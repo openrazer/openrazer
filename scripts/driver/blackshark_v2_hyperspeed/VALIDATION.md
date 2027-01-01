@@ -123,6 +123,23 @@ v1.6.11.0, kernel `7.3.11-arch1-2`, module loaded with `insmod`:
   `0:0`, and successfully set/read/restore EQ bands, preset and sidetone.
   All original device settings were restored and verified after testing.
 
+## UPower / KDE battery + offline daemon behavior (2027-01-01)
+
+- Incorporated FalconHeavy57/openrazer PR #1 (Lunixizm0) adapted to the V2
+  HyperSpeed: generic `razer_power_supply` in `razercommon.{c,h}`, registered on
+  the HyperSpeed HID device (30 s refresh, 3 missed polls before absent), and
+  `70-sound-card-razer.hwdb` for `usb:v1532p0565*` / `p056E*`.
+- After DKMS rebuild + reload: `/sys/class/power_supply/razer_battery_0` exists
+  (model "Razer BlackShark V2 HyperSpeed", scope Device, type Battery); the USB
+  device udev property is `SOUND_FORM_FACTOR=headset`; UPower lists
+  `/org/freedesktop/UPower/devices/battery_razer_battery_0` and reports it under
+  the `headset` kind. With the headset powered off it shows present=0/capacity=0
+  until the link is up and the next 30 s refresh fills it.
+- Shared daemon `getIdleTime` now returns 0 (and logs debug) when the headset is
+  off/asleep instead of raising TimeoutError; `polychromatic-cli -d headset -k`
+  opens the device page cleanly and lists the idle_time option, battery shows
+  -1% while off.
+
 ## Integration update (2026-12-31)
 
 The patch was rebased onto OpenRazer master `d2ef6275` (the original branch was

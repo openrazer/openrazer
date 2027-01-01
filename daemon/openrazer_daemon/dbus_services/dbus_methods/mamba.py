@@ -75,9 +75,13 @@ def get_idle_time(self):
 
     driver_path = self.get_driver_path('device_idle_time')
 
-    with open(driver_path, 'r') as driver_file:
-        result = driver_file.read()
-        result = int(result.strip())
+    try:
+        with open(driver_path, 'r') as driver_file:
+            result = driver_file.read()
+            result = int(result.strip())
+    except (OSError, ValueError) as err:
+        self.logger.debug(f"Idle time unavailable: {err}")
+        return 0
 
     return result
 
