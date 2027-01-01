@@ -221,9 +221,9 @@ static int razer_kraken_v4_send(struct razer_kraken_v4 *v4)
     // Synapse leaves at least 10ms between commands on the Kraken V4 Pro
     usleep_range(10000, 11000);
 
-    if (ret < 0) {
+    if (ret != sizeof(*request)) {
         hid_warn(hdev, "razerkraken: Failed to send report: %d\n", ret);
-        return ret;
+        return ret < 0 ? ret : -EIO;
     }
 
     return 0;
