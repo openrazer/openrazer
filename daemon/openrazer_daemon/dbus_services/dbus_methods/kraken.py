@@ -35,3 +35,67 @@ def set_custom_kraken(self, rgbi):
 
     with open(driver_path, 'wb') as driver_file:
         driver_file.write(bytes(rgbi_list))
+
+
+@endpoint('razer.device.audio.equalizer', 'getHeadphoneEQ', out_sig='ai')
+def get_headphone_eq(self):
+    """
+    Get the equaliser of the headphones
+
+    :return: Gain of each band in dB, from the lowest to the highest frequency
+    :rtype: list of int
+    """
+    self.logger.debug("DBus call get_headphone_eq")
+
+    driver_path = self.get_driver_path('headphone_eq')
+
+    with open(driver_path, 'r') as driver_file:
+        return [int(gain) for gain in driver_file.read().split()]
+
+
+@endpoint('razer.device.audio.equalizer', 'setHeadphoneEQ', in_sig='ai')
+def set_headphone_eq(self, gains):
+    """
+    Set the equaliser of the headphones
+
+    :param gains: Gain of each band in dB, from the lowest to the highest frequency
+    :type gains: list of int
+    """
+    self.logger.debug("DBus call set_headphone_eq")
+
+    driver_path = self.get_driver_path('headphone_eq')
+
+    with open(driver_path, 'w') as driver_file:
+        driver_file.write(' '.join(str(int(gain)) for gain in gains))
+
+
+@endpoint('razer.device.audio.headphone', 'getSidetone', out_sig='i')
+def get_sidetone(self):
+    """
+    Get how loud the headphones play the voice of their user
+
+    :return: Level, 0 is off
+    :rtype: int
+    """
+    self.logger.debug("DBus call get_sidetone")
+
+    driver_path = self.get_driver_path('sidetone')
+
+    with open(driver_path, 'r') as driver_file:
+        return int(driver_file.read().strip())
+
+
+@endpoint('razer.device.audio.headphone', 'setSidetone', in_sig='i')
+def set_sidetone(self, level):
+    """
+    Set how loud the headphones play the voice of their user
+
+    :param level: Level, 0 is off
+    :type level: int
+    """
+    self.logger.debug("DBus call set_sidetone")
+
+    driver_path = self.get_driver_path('sidetone')
+
+    with open(driver_path, 'w') as driver_file:
+        driver_file.write(str(int(level)))

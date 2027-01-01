@@ -251,9 +251,9 @@ static int razer_kraken_v4_set(struct razer_kraken_v4 *v4, unsigned char command
 }
 
 /**
- * Send a "get" command and copy up to "len" bytes of the reply. The caller holds device->lock.
+ * Send a command and copy up to "out_len" bytes of the reply. The caller holds device->lock.
  */
-static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command, unsigned char *out, size_t len)
+static int razer_kraken_v4_query(struct razer_kraken_v4 *v4, unsigned char command, const unsigned char *params, unsigned char len, unsigned char *out, size_t out_len)
 {
     unsigned long flags;
     int ret;
@@ -261,11 +261,11 @@ static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command
     spin_lock_irqsave(&v4->reply_lock, flags);
     reinit_completion(&v4->reply_done);
     v4->reply_command = command;
-    v4->reply_min_len = command == KRAKEN_V4_CMD_SERIAL ? 1 : len;
+    v4->reply_min_len = command == KRAKEN_V4_CMD_SERIAL ? 1 : out_len;
     v4->reply_wanted = true;
     spin_unlock_irqrestore(&v4->reply_lock, flags);
 
-    razer_kraken_v4_prepare_command(v4, command, NULL, 0);
+    razer_kraken_v4_prepare_command(v4, command, params, len);
     ret = razer_kraken_v4_send(v4);
     if (!ret && !wait_for_completion_timeout(&v4->reply_done, msecs_to_jiffies(KRAKEN_V4_REPLY_TIMEOUT_MS)))
         ret = -ETIMEDOUT;
@@ -274,13 +274,32 @@ static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command
     v4->reply_wanted = false;
     if (!ret) {
         if (v4->reply.status == RAZER_CMD_SUCCESSFUL || v4->reply.status == 0x00)
-            memcpy(out, &v4->reply.arguments[3], min_t(size_t, len, v4->reply.arguments[2]));
+            memcpy(out, &v4->reply.arguments[3], min_t(size_t, out_len, v4->reply.arguments[2]));
         else
             ret = -EIO;
     }
     spin_unlock_irqrestore(&v4->reply_lock, flags);
 
     return ret;
+}
+
+static int razer_kraken_v4_get(struct razer_kraken_v4 *v4, unsigned char command, unsigned char *out, size_t len)
+{
+    return razer_kraken_v4_query(v4, command, NULL, 0, out, len);
+}
+
+/**
+ * Change a setting that the headset stores. Unlike razer_kraken_v4_set, this checks that it did.
+ */
+static int razer_kraken_v4_store(struct razer_kraken_v4 *v4, unsigned char command, const unsigned char *params, unsigned char len)
+{
+    unsigned char result;
+    int ret = razer_kraken_v4_query(v4, command | KRAKEN_V4_CMD_STORE, params, len, &result, 1);
+
+    if (ret)
+        return ret;
+
+    return result ? -EIO : 0;
 }
 
 /**
@@ -510,6 +529,155 @@ static ssize_t razer_attr_read_charge_status(struct device *dev, struct device_a
     mutex_unlock(&device->lock);
 
     return sysfs_emit(buf, "%d\n", !ret && charging != 0x00 && charging != 0xFF);
+}
+
+/**
+ * Read device file "device_idle_time"
+ *
+ * Returns the power saving timeout in seconds, 0 if it is off
+ */
+static ssize_t razer_attr_read_device_idle_time(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_kraken_device *device = dev_get_drvdata(dev);
+    struct razer_kraken_v4 *v4 = device->v4;
+    unsigned char minutes;
+    ssize_t ret;
+
+    mutex_lock(&device->lock);
+    // Clients read this for every device they list, so don't fail while the headset is switched off
+    if (!razer_kraken_v4_get(v4, KRAKEN_V4_CMD_IDLE_TIME, &minutes, 1))
+        v4->idle_minutes = minutes;
+    ret = sysfs_emit(buf, "%d\n", v4->idle_minutes * 60);
+    mutex_unlock(&device->lock);
+
+    return ret;
+}
+
+/**
+ * Write device file "device_idle_time"
+ *
+ * The headset takes 15 to 60 minutes, or 0 to turn power saving off
+ */
+static ssize_t razer_attr_write_device_idle_time(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    struct razer_kraken_device *device = dev_get_drvdata(dev);
+    struct razer_kraken_v4 *v4 = device->v4;
+    unsigned char minutes = 0;
+    unsigned short seconds;
+    int ret;
+
+    if (kstrtou16(buf, 10, &seconds))
+        return -EINVAL;
+
+    if (seconds)
+        minutes = clamp(DIV_ROUND_UP(seconds, 60), KRAKEN_V4_IDLE_MIN_MINUTES, KRAKEN_V4_IDLE_MAX_MINUTES);
+
+    mutex_lock(&device->lock);
+    ret = razer_kraken_v4_store(v4, KRAKEN_V4_CMD_IDLE_TIME, &minutes, 1);
+    if (!ret)
+        v4->idle_minutes = minutes;
+    mutex_unlock(&device->lock);
+
+    return ret ? ret : count;
+}
+
+/**
+ * Read device file "headphone_eq"
+ *
+ * Returns the gain in dB at 31, 63, 125, 250, 500, 1000, 2000, 4000, 8000 and 16000 Hz
+ */
+static ssize_t razer_attr_read_headphone_eq(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_kraken_device *device = dev_get_drvdata(dev);
+    s8 gains[KRAKEN_V4_EQ_BANDS];
+    int ret;
+
+    mutex_lock(&device->lock);
+    ret = razer_kraken_v4_get(device->v4, KRAKEN_V4_CMD_EQ_BANDS, (unsigned char *)gains, sizeof(gains));
+    mutex_unlock(&device->lock);
+    if (ret)
+        return ret;
+
+    return sysfs_emit(buf, "%d %d %d %d %d %d %d %d %d %d\n", gains[0], gains[1], gains[2], gains[3], gains[4], gains[5], gains[6], gains[7], gains[8], gains[9]);
+}
+
+/**
+ * Write device file "headphone_eq"
+ *
+ * Ten gains from -12 to 12, in the same order
+ */
+static ssize_t razer_attr_write_headphone_eq(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    struct razer_kraken_device *device = dev_get_drvdata(dev);
+    const unsigned char preset = KRAKEN_V4_EQ_CUSTOM;
+    unsigned char gains[KRAKEN_V4_EQ_BANDS];
+    const char *pos = buf;
+    int i, ret;
+
+    for (i = 0; i < sizeof(gains); i++) {
+        int gain, used;
+
+        if (sscanf(pos, "%d%n", &gain, &used) != 1 || gain < -KRAKEN_V4_EQ_MAX_GAIN || gain > KRAKEN_V4_EQ_MAX_GAIN)
+            return -EINVAL;
+
+        gains[i] = gain;
+        pos += used;
+    }
+
+    if (*skip_spaces(pos))
+        return -EINVAL;
+
+    mutex_lock(&device->lock);
+    // The presets are only a number that the headset remembers for Synapse. It always plays these gains.
+    ret = razer_kraken_v4_store(device->v4, KRAKEN_V4_CMD_EQ_PRESET, &preset, 1);
+    if (!ret)
+        ret = razer_kraken_v4_store(device->v4, KRAKEN_V4_CMD_EQ_BANDS, gains, sizeof(gains));
+    mutex_unlock(&device->lock);
+
+    return ret ? ret : count;
+}
+
+/**
+ * Read device file "sidetone"
+ *
+ * Returns how loud the headset plays the voice of its user, 0 (off) to 15
+ */
+static ssize_t razer_attr_read_sidetone(struct device *dev, struct device_attribute *attr, char *buf)
+{
+    struct razer_kraken_device *device = dev_get_drvdata(dev);
+    unsigned char on, level = 0;
+    int ret;
+
+    mutex_lock(&device->lock);
+    ret = razer_kraken_v4_get(device->v4, KRAKEN_V4_CMD_SIDETONE, &on, 1);
+    if (!ret && on)
+        ret = razer_kraken_v4_get(device->v4, KRAKEN_V4_CMD_SIDETONE_LEVEL, &level, 1);
+    mutex_unlock(&device->lock);
+
+    return ret ? ret : sysfs_emit(buf, "%d\n", level);
+}
+
+/**
+ * Write device file "sidetone"
+ */
+static ssize_t razer_attr_write_sidetone(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+    struct razer_kraken_device *device = dev_get_drvdata(dev);
+    unsigned char on, level;
+    int ret;
+
+    if (kstrtou8(buf, 10, &level) || level > KRAKEN_V4_SIDETONE_MAX)
+        return -EINVAL;
+
+    on = level > 0;
+
+    mutex_lock(&device->lock);
+    ret = razer_kraken_v4_store(device->v4, KRAKEN_V4_CMD_SIDETONE, &on, 1);
+    if (!ret && on)
+        ret = razer_kraken_v4_store(device->v4, KRAKEN_V4_CMD_SIDETONE_LEVEL, &level, 1);
+    mutex_unlock(&device->lock);
+
+    return ret ? ret : count;
 }
 
 /**
@@ -1182,6 +1350,9 @@ static DEVICE_ATTR(matrix_custom_frame,     0220, NULL,                         
 static DEVICE_ATTR(matrix_brightness,       0660, razer_attr_read_matrix_brightness,          razer_attr_write_matrix_brightness);
 static DEVICE_ATTR(charge_level,            0440, razer_attr_read_charge_level,               NULL);
 static DEVICE_ATTR(charge_status,           0440, razer_attr_read_charge_status,              NULL);
+static DEVICE_ATTR(device_idle_time,        0660, razer_attr_read_device_idle_time,           razer_attr_write_device_idle_time);
+static DEVICE_ATTR(headphone_eq,            0660, razer_attr_read_headphone_eq,               razer_attr_write_headphone_eq);
+static DEVICE_ATTR(sidetone,                0660, razer_attr_read_sidetone,                   razer_attr_write_sidetone);
 
 static void razer_kraken_init(struct razer_kraken_device *dev, struct usb_interface *intf, struct hid_device *hdev)
 {
@@ -1290,6 +1461,9 @@ static int razer_kraken_probe(struct hid_device *hdev, const struct hid_device_i
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_matrix_custom_frame);           // Custom frame
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_charge_level);                  // Battery level
             CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_charge_status);                 // Charging status
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_device_idle_time);              // Power saving timeout
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_headphone_eq);                  // Equaliser
+            CREATE_DEVICE_FILE(&hdev->dev, &dev_attr_sidetone);                      // Sidetone
             break;
         }
     }
@@ -1372,6 +1546,9 @@ static void razer_kraken_disconnect(struct hid_device *hdev)
             device_remove_file(&hdev->dev, &dev_attr_matrix_custom_frame);           // Custom frame
             device_remove_file(&hdev->dev, &dev_attr_charge_level);                  // Battery level
             device_remove_file(&hdev->dev, &dev_attr_charge_status);                 // Charging status
+            device_remove_file(&hdev->dev, &dev_attr_device_idle_time);              // Power saving timeout
+            device_remove_file(&hdev->dev, &dev_attr_headphone_eq);                  // Equaliser
+            device_remove_file(&hdev->dev, &dev_attr_sidetone);                      // Sidetone
             break;
         }
     }

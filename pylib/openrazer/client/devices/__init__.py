@@ -69,6 +69,9 @@ class RazerDevice(object):
             'scroll_acceleration': self._has_feature('razer.device.scroll', ('getScrollAcceleration', 'setScrollAcceleration')),
             'scroll_smart_reel': self._has_feature('razer.device.scroll', ('getScrollSmartReel', 'setScrollSmartReel')),
 
+            'audio_headphone_eq': self._has_feature('razer.device.audio.equalizer', ('getHeadphoneEQ', 'setHeadphoneEQ')),
+            'audio_sidetone': self._has_feature('razer.device.audio.headphone', ('getSidetone', 'setSidetone')),
+
             # Default device is a chroma so lighting capabilities
             'lighting': self._has_feature('razer.device.lighting.chroma'),
             'lighting_breath_single': self._has_feature('razer.device.lighting.chroma', 'setBreathSingle'),
@@ -239,6 +242,10 @@ class RazerDevice(object):
             self._dbus_interfaces['profile_led'] = _dbus.Interface(self._dbus, "razer.device.lighting.profile_led")
         if self.has('scroll_mode') or self.has('scroll_acceleration') or self.has('scroll_smart_reel'):
             self._dbus_interfaces['scroll'] = _dbus.Interface(self._dbus, "razer.device.scroll")
+        if self.has('audio_headphone_eq'):
+            self._dbus_interfaces['audio_equalizer'] = _dbus.Interface(self._dbus, "razer.device.audio.equalizer")
+        if self.has('audio_sidetone'):
+            self._dbus_interfaces['audio_headphone'] = _dbus.Interface(self._dbus, "razer.device.audio.headphone")
 
     def _get_available_features(self) -> dict[str, list[str]]:
         introspect_interface = _dbus.Interface(self._dbus, 'org.freedesktop.DBus.Introspectable')
@@ -486,6 +493,54 @@ class RazerDevice(object):
         """
         if self.has('battery'):
             return int(self._dbus_interfaces['power'].getLowBatteryThreshold())
+        else:
+            raise NotImplementedError()
+
+    def set_headphone_eq(self, gains: list[int]) -> None:
+        """
+        Set the equaliser of a headset
+
+        :param gains: Gain of each band in dB, from the lowest to the highest
+                      frequency
+        :type gains: list of int
+        """
+        if self.has('audio_headphone_eq'):
+            self._dbus_interfaces['audio_equalizer'].setHeadphoneEQ(gains)
+        else:
+            raise NotImplementedError()
+
+    def get_headphone_eq(self) -> list[int]:
+        """
+        Get the equaliser of a headset
+
+        :return: Gain of each band in dB, from the lowest to the highest
+                 frequency
+        """
+        if self.has('audio_headphone_eq'):
+            return [int(gain) for gain in self._dbus_interfaces['audio_equalizer'].getHeadphoneEQ()]
+        else:
+            raise NotImplementedError()
+
+    def set_sidetone(self, level: int) -> None:
+        """
+        Set how loud a headset plays the voice of its user
+
+        :param level: Level (0-15), 0 is off
+        :type level: int
+        """
+        if self.has('audio_sidetone'):
+            self._dbus_interfaces['audio_headphone'].setSidetone(level)
+        else:
+            raise NotImplementedError()
+
+    def get_sidetone(self) -> int:
+        """
+        Get how loud a headset plays the voice of its user
+
+        :return: Level (0-15), 0 is off
+        """
+        if self.has('audio_sidetone'):
+            return int(self._dbus_interfaces['audio_headphone'].getSidetone())
         else:
             raise NotImplementedError()
 

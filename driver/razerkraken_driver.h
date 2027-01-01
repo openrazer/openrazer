@@ -181,6 +181,13 @@ struct razer_kraken_response_report {
  * Replies have command_id and target set to 0x80 and a crc that leaves out the
  * report ID. Notifications have status 0x0A, and 0x02 in place of the 0x01.
  * The dongle doesn't reply at all while the headset is switched off.
+ *
+ * Commands with KRAKEN_V4_CMD_STORE set change what the same command without it
+ * reads, and are answered with 0x00 if the headset accepted the value. It keeps
+ * these settings while it is switched off, and has the same ones on its cable
+ * and through its dongle. #2298 only has the commands that write; the ones that
+ * read were found on the Kraken V4 Pro,
+ * https://github.com/RGBLizard/razer-kraken-v4-pro-linux
  */
 #define KRAKEN_V4_REPORT_ID 0x02
 #define KRAKEN_V4_TRANSACTION_ID 0x60
@@ -188,15 +195,27 @@ struct razer_kraken_response_report {
 #define KRAKEN_V4_SERIAL_LEN 15
 #define KRAKEN_V4_REPLY_TIMEOUT_MS 500
 #define KRAKEN_V4_REFRESH_MS 5000
+#define KRAKEN_V4_EQ_BANDS 10
+#define KRAKEN_V4_EQ_MAX_GAIN 12
+#define KRAKEN_V4_SIDETONE_MAX 15
+#define KRAKEN_V4_IDLE_MIN_MINUTES 15
+#define KRAKEN_V4_IDLE_MAX_MINUTES 60
 
 #define KRAKEN_V4_CMD_SERIAL 0x00
 #define KRAKEN_V4_CMD_FIRMWARE 0x02
+#define KRAKEN_V4_CMD_EQ_PRESET 0x13
+#define KRAKEN_V4_CMD_EQ_BANDS 0x15
+#define KRAKEN_V4_CMD_SIDETONE 0x18
+#define KRAKEN_V4_CMD_SIDETONE_LEVEL 0x19
 #define KRAKEN_V4_CMD_BATTERY 0x21
 #define KRAKEN_V4_CMD_CHARGING 0x2A
+#define KRAKEN_V4_CMD_IDLE_TIME 0x2C
+#define KRAKEN_V4_CMD_STORE 0x80
 #define KRAKEN_V4_CMD_EFFECT 0xC0
 #define KRAKEN_V4_CMD_BRIGHTNESS 0xC1
 
 #define KRAKEN_V4_EFFECT_WAVE 0x04
+#define KRAKEN_V4_EQ_CUSTOM 0xFF
 
 struct razer_kraken_v4_report {
     unsigned char report_id;
@@ -227,6 +246,7 @@ struct razer_kraken_v4 {
     bool reply_wanted;
 
     // Protected by razer_kraken_device->lock
+    unsigned char idle_minutes; // Last known value
     unsigned char brightness;
     bool show_frame; // LEDs show frame[] rather than the wave effect
     unsigned char frame[KRAKEN_V4_LED_COUNT * 3];  // on the LEDs, before brightness

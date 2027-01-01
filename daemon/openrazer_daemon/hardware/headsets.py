@@ -249,7 +249,8 @@ class RazerKrakenV4Wireless(__RazerDeviceBrightnessSuspend):
     METHODS = ['get_device_type_headset',
                'set_static_effect', 'set_wave_effect', 'set_none_effect',
                'set_custom_effect', 'set_key_row',
-               'get_battery', 'is_charging']
+               'get_headphone_eq', 'set_headphone_eq', 'get_sidetone', 'set_sidetone',
+               'get_battery', 'is_charging', 'get_idle_time', 'set_idle_time']
 
     DEVICE_IMAGE = "https://dl.razerzone.com/src2/14265/14265-1-en-v1.png"
 
