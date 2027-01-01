@@ -968,12 +968,9 @@ class RazerDevice(DBusService):
         # TODO raise exception if serial can't be got and handle during device add
         if self._serial is None:
             serial_path = os.path.join(self._device_path, 'device_serial')
-            count = 0
-            serial = ''
-            while len(serial) == 0:
-                if count >= 5:
-                    break
-
+            previous_serial = ''
+            max_attempts = 5
+            for count in range(1, max_attempts + 1):
                 try:
                     with open(serial_path, 'r') as f:
                         serial = f.read().strip()
@@ -984,20 +981,19 @@ class RazerDevice(DBusService):
                     self.logger.warning('malformed serial: {0}'.format(err))
                     serial = ''
 
-                count += 1
+                # Startup reads can return a truncated serial. Require two
+                # matching reads since valid serial lengths vary by device.
+                if serial == previous_serial and re.fullmatch(r"[\dA-Z]+", serial):
+                    break
+                previous_serial = serial
 
-                if len(serial) == 0:
+                if count < max_attempts:
                     time.sleep(0.1)
                     self.logger.debug('getting serial: {0} count:{1}'.format(serial, count))
-
-            # Known bad serials:
-            # - just an empty string
-            # - "Default string"
-            # - "empty (NULL)"
-            # - "As printed in the D cover"
-            # - hex: 01 01 01 01 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16
-            if not re.fullmatch(r"[\dA-Z]+", serial):
-                self.logger.warning("Invalid serial number found, using a generated one.")
+            else:
+                # Known bad serials include empty strings, "Default string",
+                # "empty (NULL)", "As printed in the D cover", and binary data.
+                self.logger.warning("No stable, valid serial number found, using a generated one.")
                 self.logger.warning("Original value: %s" % serial)
                 vid, pid = self.get_vid_pid()
                 idx = self._unknown_serial_counter.get((vid, pid), 0)
