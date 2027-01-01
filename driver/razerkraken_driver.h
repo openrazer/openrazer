@@ -209,7 +209,7 @@ struct razer_kraken_v4_report {
     unsigned char command_id;
     unsigned char target; // 0x80: headset behind the 2.4 GHz dongle, 0x00: cable
     unsigned char arguments[52];
-    unsigned char crc; // XOR of the 62 bytes before it, 0 in RGB frames
+    unsigned char crc; // XOR of bytes 0-61 in requests, 1-61 in replies, 0 in RGB frames
     unsigned char reserved;
 };
 static_assert(sizeof(struct razer_kraken_v4_report) == 64);

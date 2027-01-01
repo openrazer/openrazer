@@ -183,6 +183,18 @@ static bool razer_kraken_is_v4(unsigned short pid)
     return pid == USB_DEVICE_ID_RAZER_KRAKEN_V4_WIRED || pid == USB_DEVICE_ID_RAZER_KRAKEN_V4_WIRELESS;
 }
 
+// Requests include the report ID in the XOR, replies skip it.
+static u8 razer_kraken_v4_crc(const u8 *data, unsigned int start)
+{
+    u8 crc = 0;
+    unsigned int i;
+
+    for (i = start; i < offsetof(struct razer_kraken_v4_report, crc); i++)
+        crc ^= data[i];
+
+    return crc;
+}
+
 /**
  * Send the report prepared in v4->request. The caller holds device->lock.
  */
@@ -191,19 +203,15 @@ static int razer_kraken_v4_send(struct razer_kraken_v4 *v4)
     struct razer_kraken_v4_report *request = v4->request;
     struct hid_device *hdev = v4->device->hdev;
     unsigned char *data = (unsigned char *)request;
-    unsigned char crc = 0;
-    int i, ret;
+    int ret;
 
     request->report_id = KRAKEN_V4_REPORT_ID;
     request->transaction_id = KRAKEN_V4_TRANSACTION_ID;
     request->target = v4->device->usb_pid == USB_DEVICE_ID_RAZER_KRAKEN_V4_WIRELESS ? 0x80 : 0x00;
 
     // RGB frames carry no checksum
-    if (request->command_class == 0x00) {
-        for (i = 0; i < offsetof(struct razer_kraken_v4_report, crc); i++)
-            crc ^= data[i];
-        request->crc = crc;
-    }
+    if (request->command_class == 0x00)
+        request->crc = razer_kraken_v4_crc(data, 0);
 
     hid_dbg(hdev, "tx: %*ph\n", (int)sizeof(*request), data);
 
@@ -378,7 +386,7 @@ static void razer_kraken_v4_raw_event(struct razer_kraken_v4 *v4, const u8 *data
         return;
 
     hid_dbg(v4->device->hdev, "rx: %*ph\n", min(size, 64), data);
-    if (size != sizeof(*reply))
+    if (size != sizeof(*reply) || reply->crc != razer_kraken_v4_crc(data, 1))
         return;
 
     spin_lock_irqsave(&v4->reply_lock, flags);
