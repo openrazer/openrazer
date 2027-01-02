@@ -45,6 +45,9 @@ The *[Startup]* section in the configuration file contains values to be used dur
 *battery_notifier_percent* _int_
 	This flag specifies what battery percentage the device should reach before sending notifications.
 
+*battery_notifier_charged_percent* _int_
+	This flag specifies the battery percentage at which one notification is shown while the device is charging. 0 disables the reminder, and is the default. The notification is sent once per charging cycle, when the level reaches this percentage, and is not repeated at battery_notifier_freq. It does not depend on battery_notifier_percent, so a full charge can be reported without setting that threshold to 100.
+
 *restore_persistence* _bool_
 	This flag specifies whether effects saved in persistence.conf should be applied when the daemon starts.
 
