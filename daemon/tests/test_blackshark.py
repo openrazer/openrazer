@@ -51,6 +51,7 @@ class BlackSharkTests(unittest.TestCase):
         device = SimpleNamespace(_testing=False, serial="TESTSERIAL")
         with patch.object(blackshark.shutil, "which", return_value="/usr/bin/parec"), \
                 patch.object(blackshark, "_find_headset_source", return_value="test-source"), \
+                patch.object(blackshark, "_wait_for_capture"), \
                 patch.object(blackshark.subprocess, "Popen", return_value=proc) as popen:
             blackshark._sync_sidetone_stream(device, True)
             self.assertEqual(popen.call_count, 1)
@@ -61,6 +62,29 @@ class BlackSharkTests(unittest.TestCase):
             blackshark._sync_sidetone_stream(device, False)
             proc.terminate.assert_called_once()
             self.assertNotIn("TESTSERIAL", blackshark._sidetone_streams)
+
+    def test_sidetone_enable_starts_stream_before_write_and_relatches(self):
+        device = SimpleNamespace(_testing=False, serial="TESTSERIAL")
+        events = []
+
+        def fake_sync(dev, enabled):
+            events.append(("sync", bool(enabled)))
+            return bool(enabled)
+
+        def fake_read(dev, name):
+            events.append(("read", name))
+            return "7"
+
+        def fake_write(dev, name, value):
+            events.append(("write", name, int(value)))
+
+        with patch.object(blackshark, "_sync_sidetone_stream", side_effect=fake_sync), \
+                patch.object(blackshark, "_read", side_effect=fake_read), \
+                patch.object(blackshark, "_write", side_effect=fake_write):
+            blackshark.set_headset_sidetone_enabled(device, True)
+        self.assertEqual(events[0], ("sync", True))
+        self.assertEqual(events[1], ("write", "sidetone_enabled", 1))
+        self.assertIn(("write", "sidetone_level", 7), events)
 
     def test_find_headset_source_ignores_monitor(self):
         output = ("1\talsa_output.usb-MediaTek_Inc_Razer_BlackShark.monitor\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n"

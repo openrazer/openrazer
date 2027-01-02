@@ -3,6 +3,7 @@
 import atexit
 import shutil
 import subprocess
+import time
 
 from openrazer_daemon.dbus_services import endpoint
 
@@ -45,36 +46,73 @@ def _stop_sidetone_stream(key):
             pass
 
 
+def _wait_for_capture(source, timeout=1.0):
+    """Wait until PipeWire/Pulse reports the headset source as RUNNING."""
+    pactl = shutil.which('pactl')
+    if not pactl or not source:
+        return
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            result = subprocess.run([pactl, 'list', 'short', 'sources'], capture_output=True,
+                                    text=True, timeout=1.0, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return
+        for line in result.stdout.splitlines():
+            parts = line.split('\t')
+            if len(parts) >= 5 and parts[1] == source and parts[4].strip() == 'RUNNING':
+                return
+        time.sleep(0.05)
+
+
 def _start_sidetone_stream(key):
     proc = _sidetone_streams.get(key)
     if proc is not None and proc.poll() is None:
-        return proc
+        return proc, None
     parec = shutil.which('parec')
     source = _find_headset_source()
     if not parec or not source:
-        return None
+        return None, None
     try:
         proc = subprocess.Popen(
             [parec, '--client-name=openrazer-sidetone', '--device=' + source,
              '--raw', '--format=s16le', '--rate=48000', '--channels=1'],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
-        return None
+        return None, None
     _sidetone_streams[key] = proc
-    return proc
+    return proc, source
 
 
 def _sync_sidetone_stream(device, enabled):
+    """Ensure the capture stream matches enabled; return True if newly started."""
     # Fake/test devices do not have real audio hardware.
     if getattr(device, '_testing', True):
-        return
+        return False
     key = getattr(device, 'serial', None)
     if not key:
-        return
+        return False
     if enabled:
-        _start_sidetone_stream(key)
-    else:
-        _stop_sidetone_stream(key)
+        proc, source = _start_sidetone_stream(key)
+        if source is not None:
+            _wait_for_capture(source)
+            return True
+        return False
+    _stop_sidetone_stream(key)
+    return False
+
+
+def _relatch_sidetone_level(device):
+    """Re-send the current level; clears the firmware's occasional startup static."""
+    try:
+        level = int(_read(device, 'sidetone_level'))
+    except Exception:
+        return
+    if level > 0:
+        try:
+            _write(device, 'sidetone_level', level)
+        except Exception:
+            pass
 
 
 @atexit.register
@@ -97,14 +135,29 @@ def _write(self, name, value):
 @endpoint('razer.device.audio.blacksharkv2', 'getSidetoneEnabled', out_sig='b')
 def get_headset_sidetone_enabled(self):
     enabled = bool(int(_read(self, 'sidetone_enabled')))
-    _sync_sidetone_stream(self, enabled)
+    if _sync_sidetone_stream(self, enabled):
+        # Capture stream had to be restarted; re-latch level so the DSP does
+        # not stay stuck on static now that the mic stream is running.
+        _relatch_sidetone_level(self)
     return enabled
 
 
 @endpoint('razer.device.audio.blacksharkv2', 'setSidetoneEnabled', in_sig='b')
 def set_headset_sidetone_enabled(self, enabled):
-    _write(self, 'sidetone_enabled', int(enabled))
-    _sync_sidetone_stream(self, bool(enabled))
+    if enabled:
+        # Start/wait for the capture stream before enabling: enabling sidetone
+        # before the mic stream is active can leave the DSP on permanent static
+        # until the level register is rewritten.
+        _sync_sidetone_stream(self, True)
+        try:
+            _write(self, 'sidetone_enabled', 1)
+        except Exception:
+            _sync_sidetone_stream(self, False)
+            raise
+        _relatch_sidetone_level(self)
+    else:
+        _write(self, 'sidetone_enabled', 0)
+        _sync_sidetone_stream(self, False)
 
 
 @endpoint('razer.device.audio.blacksharkv2', 'getSidetoneLevel', out_sig='y')

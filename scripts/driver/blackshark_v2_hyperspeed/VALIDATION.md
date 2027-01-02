@@ -150,6 +150,12 @@ stream stops, sidetone stops again. The daemon now starts/stops a quiet
 `sidetone_enabled` is toggled (and on first get if already enabled). Unit tests
 cover the helper and skip fake devices.
 
+Enabling sidetone before the capture stream is active can also leave the DSP
+stuck on permanent static until the level register is rewritten (lowering and
+raising the slider clears it). The daemon now waits for the capture stream to
+report RUNNING before writing `sidetone_enabled`, and re-sends the current
+sidetone level after enabling or after a capture restart to clear that state.
+
 ## Integration update (2026-12-31)
 
 The patch was rebased onto OpenRazer master `d2ef6275` (the original branch was
