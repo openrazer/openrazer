@@ -7,9 +7,10 @@ ifeq ($(HAS_HID_BUFSIZE),y)
     ccflags-y += -DLINUX_HID_REPORT_RAW_EVENT_WITH_BUFFER_SIZE
 endif
 
-obj-m := razerkbd.o razermouse.o razerkraken.o razeraccessory.o
+obj-m := razerkbd.o razermouse.o razerkraken.o razeraccessory.o razerblacksharkv2.o
 
 razerkbd-y := razerkbd_driver.o razercommon.o razerchromacommon.o compat.o
 razermouse-y := razermouse_driver.o razercommon.o razerchromacommon.o compat.o
 razerkraken-y := razerkraken_driver.o razercommon.o compat.o
+razerblacksharkv2-y := razerblacksharkv2_driver.o razercommon.o compat.o
 razeraccessory-y := razeraccessory_driver.o razercommon.o razerchromacommon.o compat.o

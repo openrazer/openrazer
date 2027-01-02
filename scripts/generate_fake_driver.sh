@@ -1,6 +1,17 @@
 #!/bin/bash
 
 declare -A files_metadata=(
+    ["do_not_disturb"]="rw;0"
+    ["dongle_led_mode"]="rw;2"
+    ["equalizer_bands"]="rw;0 0 0 0 0 0 0 0 0 0"
+    ["equalizer_enabled"]="rw;1"
+    ["equalizer_preset"]="rw;9"
+    ["headset_firmware_version"]="r;v1.7.0.0"
+    ["headset_serial"]="r;XX0000000000"
+    ["microphone_muted"]="r;0"
+    ["sidetone_enabled"]="rw;0"
+    ["sidetone_level"]="rw;7"
+    ["wireless_connected"]="r;1"
     ["backlight_led_brightness"]="rw;0"
     ["backlight_led_state"]="rw;0"
     ["backlight_matrix_effect_breath"]="w;"
@@ -183,7 +194,7 @@ while IFS= read -r device_raw; do
     device_attrs=$(echo "$device_attrs_lines" | get_attr_from_create_device_file)
 
     all_attrs=$(echo "$device_attrs"; echo "$common_attrs")
-    all_attrs=$(echo "$all_attrs" | sort)
+    all_attrs=$(echo "$all_attrs" | LC_ALL=C sort)
 
     if [ -z "$device_attrs_lines" ]; then
         echo "Error: couldn't find _probe lines for device $device"
@@ -241,6 +252,8 @@ EOF
         if [[ "$attr" = "dpi" && " ${byte_dpi_devices[@]} " =~ " ${device_pid} " ]]; then
             default="30:30"
         elif [ "$attr" = "device_serial" ]; then
+            default="XX000000$device_pid"
+        elif [ "$attr" = "headset_serial" ]; then
             default="XX000000$device_pid"
         fi
 

@@ -14,13 +14,20 @@ def get_battery(self):
 
     driver_path = self.get_driver_path('charge_level')
 
-    with open(driver_path, 'r') as driver_file:
-        battery_255 = float(driver_file.read().strip())
-        if battery_255 < 0:
-            return -1.0
+    try:
+        with open(driver_path, 'r') as driver_file:
+            battery_255 = float(driver_file.read().strip())
+    except (OSError, ValueError) as err:
+        # Wireless devices (e.g. a powered-off headset) can time out here; report
+        # unknown instead of raising so clients like Polychromatic can still list
+        # the device.
+        self.logger.debug(f"Battery level unavailable: {err}")
+        return -1.0
+    if battery_255 < 0:
+        return -1.0
 
-        battery_100 = (battery_255 / 255) * 100
-        return battery_100
+    battery_100 = (battery_255 / 255) * 100
+    return battery_100
 
 
 @endpoint('razer.device.power', 'isCharging', out_sig='b')
@@ -32,8 +39,12 @@ def is_charging(self):
 
     driver_path = self.get_driver_path('charge_status')
 
-    with open(driver_path, 'r') as driver_file:
-        return bool(int(driver_file.read().strip()))
+    try:
+        with open(driver_path, 'r') as driver_file:
+            return bool(int(driver_file.read().strip()))
+    except (OSError, ValueError) as err:
+        self.logger.debug(f"Charging status unavailable: {err}")
+        return False
 
 
 @endpoint('razer.device.power', 'setIdleTime', in_sig='q')
@@ -64,9 +75,13 @@ def get_idle_time(self):
 
     driver_path = self.get_driver_path('device_idle_time')
 
-    with open(driver_path, 'r') as driver_file:
-        result = driver_file.read()
-        result = int(result.strip())
+    try:
+        with open(driver_path, 'r') as driver_file:
+            result = driver_file.read()
+            result = int(result.strip())
+    except (OSError, ValueError) as err:
+        self.logger.debug(f"Idle time unavailable: {err}")
+        return 0
 
     return result
 

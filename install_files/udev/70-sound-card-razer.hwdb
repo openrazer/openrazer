@@ -1,0 +1,8 @@
+# Razer BlackShark V2 HyperSpeed (USB 1532:0565 wireless receiver, 1532:056e wired)
+# Without the form factor, UPower classifies the battery as UP_DEVICE_KIND_OTHER_AUDIO,
+# which Solid/KDE does not expose as a battery.
+usb:v1532p0565*
+ SOUND_FORM_FACTOR=headset
+
+usb:v1532p056E*
+ SOUND_FORM_FACTOR=headset
