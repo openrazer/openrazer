@@ -88,6 +88,9 @@ class RazerDevice(DBusService):
             self.storage_name = "DeathAdder35GBlack"
         elif self.USB_PID == 0x0024 or self.USB_PID == 0x0025:
             self.storage_name = "Mamba2012"
+        elif self.USB_PID == 0x056C:
+            # The dongle can't read the headset's serial while the headset is off
+            self.storage_name = "KrakenV4Wireless"
         else:
             self.storage_name = self.serial
 
